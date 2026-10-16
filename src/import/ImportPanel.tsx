@@ -2,6 +2,7 @@ import { useCallback, useMemo, useRef, useState, type KeyboardEvent } from "reac
 import {
   listTransactions,
   putStatement,
+  deleteStatement,
   updateStatementRetained,
   upsertTransactions,
   type StoredStatement,
@@ -300,6 +301,10 @@ export function ImportPanel() {
         updatedAt: now,
       }));
       await upsertTransactions(rows);
+      if (!keep && statementId) {
+        // Privacy: drop the original file once rows are saved unless the user chose to keep it.
+        await deleteStatement(statementId).catch(() => {});
+      }
       setConfirmedCount(rows.length);
       setProcessState("confirmed");
       setStatusMsg(
