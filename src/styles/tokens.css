@@ -1,0 +1,59 @@
+:root {
+  /* Surfaces */
+  --sd-bg: #f4f5f7;
+  --sd-surface: #ffffff;
+  --sd-surface-muted: #eef0f3;
+  --sd-border: #d8dde5;
+  --sd-border-strong: #b8c0cc;
+
+  /* Text */
+  --sd-ink: #1a2332;
+  --sd-ink-secondary: #4a5568;
+  --sd-ink-muted: #718096;
+  --sd-ink-inverse: #f8fafc;
+
+  /* Accent — restrained teal, not purple */
+  --sd-accent: #0f6e6a;
+  --sd-accent-hover: #0c5a57;
+  --sd-accent-soft: #e6f3f2;
+
+  /* Semantic */
+  --sd-income: #1a6b4a;
+  --sd-income-bg: #e8f5ef;
+  --sd-expense: #8b3a3a;
+  --sd-expense-bg: #f8eeee;
+  --sd-warn: #9a6b16;
+  --sd-warn-bg: #faf3e0;
+  --sd-danger: #9b2c2c;
+
+  /* Typography */
+  --sd-font: "IBM Plex Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --sd-font-mono: "IBM Plex Mono", "SF Mono", ui-monospace, monospace;
+  --sd-text-xs: 0.75rem;
+  --sd-text-sm: 0.8125rem;
+  --sd-text-md: 0.9375rem;
+  --sd-text-lg: 1.125rem;
+  --sd-text-xl: 1.375rem;
+
+  /* Layout */
+  --sd-sidebar-w: 220px;
+  --sd-radius: 6px;
+  --sd-radius-sm: 4px;
+  --sd-shadow: 0 1px 2px rgba(26, 35, 50, 0.06), 0 1px 3px rgba(26, 35, 50, 0.04);
+
+  /* Spacing */
+  --sd-space-1: 4px;
+  --sd-space-2: 8px;
+  --sd-space-3: 12px;
+  --sd-space-4: 16px;
+  --sd-space-5: 24px;
+  --sd-space-6: 32px;
+}
+
+@font-face {
+  font-family: "IBM Plex Sans";
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+  src: local("IBM Plex Sans"), local("Segoe UI"), local("Helvetica Neue");
+}

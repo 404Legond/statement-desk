@@ -1,0 +1,129 @@
+.column {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--sd-surface);
+  border: 1px solid var(--sd-border);
+  border-radius: var(--sd-radius);
+  box-shadow: var(--sd-shadow);
+  overflow: hidden;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sd-space-3);
+  padding: var(--sd-space-3) var(--sd-space-4);
+  border-bottom: 1px solid var(--sd-border);
+}
+
+.headerIncome {
+  background: var(--sd-income-bg);
+}
+
+.headerExpense {
+  background: var(--sd-expense-bg);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--sd-text-md);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.titleIncome {
+  color: var(--sd-income);
+}
+
+.titleExpense {
+  color: var(--sd-expense);
+}
+
+.count {
+  font-size: var(--sd-text-xs);
+  color: var(--sd-ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.tableWrap {
+  flex: 1;
+  overflow: auto;
+  min-height: 280px;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--sd-text-sm);
+}
+
+.table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  text-align: left;
+  font-weight: 550;
+  color: var(--sd-ink-secondary);
+  background: var(--sd-surface-muted);
+  border-bottom: 1px solid var(--sd-border);
+  padding: var(--sd-space-2) var(--sd-space-3);
+  white-space: nowrap;
+}
+
+.table td {
+  padding: var(--sd-space-2) var(--sd-space-3);
+  border-bottom: 1px solid var(--sd-border);
+  vertical-align: middle;
+}
+
+.table tbody tr:hover td {
+  background: var(--sd-accent-soft);
+}
+
+.empty {
+  text-align: center;
+  color: var(--sd-ink-muted);
+  padding: var(--sd-space-6) var(--sd-space-4) !important;
+}
+
+.amount {
+  font-family: var(--sd-font-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: var(--sd-space-3) var(--sd-space-4);
+  border-top: 1px solid var(--sd-border);
+  background: var(--sd-surface-muted);
+  font-size: var(--sd-text-sm);
+}
+
+.footerLabel {
+  color: var(--sd-ink-secondary);
+}
+
+.footerTotal {
+  font-family: var(--sd-font-mono);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.addRow {
+  margin: 0;
+  border: none;
+  background: transparent;
+  color: var(--sd-accent);
+  font-size: var(--sd-text-sm);
+  font-weight: 500;
+  padding: var(--sd-space-2) var(--sd-space-3);
+}
+
+.addRow:hover {
+  text-decoration: underline;
+}
