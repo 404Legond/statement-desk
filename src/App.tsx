@@ -144,12 +144,8 @@ export default function App() {
         />
       )}
       {nav === "import" && <ImportPanel />}
-      {nav === "categories" && (
-        <div className="sd-page-pad"><CategoriesPanel /></div>
-      )}
-      {nav === "export" && (
-        <div className="sd-page-pad"><ExportPanel /></div>
-      )}
+      {nav === "categories" && <CategoriesPanel onSaved={pulseSaved} />}
+      {nav === "export" && <ExportPanel />}
     </AppShell>
   );
 }

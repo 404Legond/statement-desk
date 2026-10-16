@@ -317,6 +317,19 @@
   overflow: auto;
 }
 
+.main[data-page="categories"] .pageHead,
+.main[data-page="export"] .pageHead {
+  padding-top: 12px;
+  padding-bottom: 0;
+}
+.main[data-page="categories"] > :last-child,
+.main[data-page="export"] > :last-child {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 .pageHead {
   flex-shrink: 0;
   padding: 20px var(--sd-content-pad) 0;
