@@ -1,6 +1,6 @@
 :root {
   /* Surfaces */
-  --sd-bg: #f4f5f7;
+  --sd-bg: #eceef1;
   --sd-surface: #ffffff;
   --sd-surface-muted: #eef0f3;
   --sd-border: #d8dde5;
@@ -36,7 +36,7 @@
   --sd-text-xl: 1.375rem;
 
   /* Layout */
-  --sd-sidebar-w: 220px;
+  --sd-sidebar-w: 212px;
   --sd-radius: 6px;
   --sd-radius-sm: 4px;
   --sd-shadow: 0 1px 2px rgba(26, 35, 50, 0.06), 0 1px 3px rgba(26, 35, 50, 0.04);

@@ -10,6 +10,8 @@ export type Transaction = {
   account?: string;
   needsReview: boolean;
   sourceStatementId?: string;
+  /** True for sample rows seeded on first run. */
+  demo?: boolean;
   createdAt: string;
   updatedAt: string;
 };

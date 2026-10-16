@@ -4,7 +4,12 @@ import { CategoriesPanel } from "./categories/CategoriesPanel";
 import { ExportPanel } from "./export/ExportPanel";
 import { ImportPanel } from "./import/ImportPanel";
 import { Workspace } from "./spreadsheet/Workspace";
+import { buildDemoTransactions } from "./seed/demo";
 import {
+  clearDemoTransactions,
+  deleteTransaction,
+  saveTransaction,
+  seedDemoIfEmpty,
   ensureSeeded,
   getLastSavedAt,
   listTransactions,
@@ -35,6 +40,7 @@ export default function App() {
     let cancelled = false;
     (async () => {
       await ensureSeeded();
+      await seedDemoIfEmpty(() => buildDemoTransactions());
       const [rows, saved] = await Promise.all([
         listTransactions(),
         getLastSavedAt(),
@@ -57,15 +63,48 @@ export default function App() {
     return () => window.clearTimeout(t);
   }, []);
 
-  // Placeholder add-row until editable grid lands — keeps UI wired.
-  const handleAdd = useCallback(
-    async (type: Transaction["type"]) => {
-      // Intentionally no-op write until CRUD is implemented; pulse UX only.
-      void type;
-      void pulseSaved;
-    },
-    [pulseSaved],
+  const applyLocal = useCallback(
+    (fn: (rows: Transaction[]) => Transaction[]) => setTransactions(fn),
+    [],
   );
+
+  const handleUpdate = useCallback(async (t: Transaction) => {
+    applyLocal((rows) => rows.map((r) => (r.id === t.id ? t : r)));
+    pulseSaved(await saveTransaction(t));
+  }, [applyLocal, pulseSaved]);
+
+  const handleAdd = useCallback(async (type: Transaction["type"]) => {
+    const now = new Date().toISOString();
+    const t: Transaction = {
+      id: crypto.randomUUID(), date: now.slice(0, 10), description: "New transaction",
+      amount: 0, type, category: "", needsReview: true, createdAt: now, updatedAt: now,
+    };
+    applyLocal((rows) => [t, ...rows]);
+    pulseSaved(await saveTransaction(t));
+  }, [applyLocal, pulseSaved]);
+
+  const handleDelete = useCallback(async (ids: string[]) => {
+    applyLocal((rows) => rows.filter((r) => !ids.includes(r.id)));
+    let iso = "";
+    for (const id of ids) iso = await deleteTransaction(id);
+    if (iso) pulseSaved(iso);
+  }, [applyLocal, pulseSaved]);
+
+  const handleMove = useCallback(async (ids: string[]) => {
+    const now = new Date().toISOString();
+    const moved = transactions.filter((r) => ids.includes(r.id)).map((r) => ({
+      ...r, type: r.type === "income" ? "expenditure" as const : "income" as const, updatedAt: now,
+    }));
+    applyLocal((rows) => rows.map((r) => moved.find((m) => m.id === r.id) ?? r));
+    let iso = "";
+    for (const m of moved) iso = await saveTransaction(m);
+    if (iso) pulseSaved(iso);
+  }, [transactions, applyLocal, pulseSaved]);
+
+  const handleClearDemo = useCallback(async () => {
+    applyLocal((rows) => rows.filter((r) => !r.demo));
+    pulseSaved(await clearDemoTransactions());
+  }, [applyLocal, pulseSaved]);
 
   return (
     <AppShell
@@ -73,14 +112,18 @@ export default function App() {
       onNavigate={setNav}
       savedLabel={ready ? formatSaved(lastSavedAt) : "Loading…"}
       savedRecently={savedRecently}
+      reviewCount={transactions.filter((t) => t.needsReview).length}
       onImportClick={() => setNav("import")}
       onExportClick={() => setNav("export")}
     >
       {nav === "ledger" && (
         <Workspace
           transactions={transactions}
-          onAddIncome={() => handleAdd("income")}
-          onAddExpenditure={() => handleAdd("expenditure")}
+          onAdd={handleAdd}
+          onUpdate={handleUpdate}
+          onDelete={handleDelete}
+          onMove={handleMove}
+          onClearDemo={handleClearDemo}
         />
       )}
       {nav === "import" && <ImportPanel />}
