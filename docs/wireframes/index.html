@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Statement Desk — Wireframes v1</title>
+<style>
+  :root {
+    --bg: #f4f5f7; --surface: #fff; --muted: #eef0f3; --border: #d8dde5;
+    --ink: #1a2332; --ink2: #4a5568; --ink3: #718096;
+    --accent: #0f6e6a; --accent-soft: #e6f3f2;
+    --income: #1a6b4a; --income-bg: #e8f5ef;
+    --expense: #8b3a3a; --expense-bg: #f8eeee;
+    --warn: #9a6b16; --warn-bg: #faf3e0;
+    --font: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.4 var(--font); color: var(--ink); background: #e8eaee; }
+  header.doc { padding: 20px 28px; background: var(--surface); border-bottom: 1px solid var(--border); }
+  header.doc h1 { margin: 0 0 4px; font-size: 18px; font-weight: 600; }
+  header.doc p { margin: 0; color: var(--ink2); font-size: 13px; }
+  .anno { display: inline-block; background: #1a2332; color: #fff; font-size: 11px; font-weight: 600;
+    border-radius: 3px; padding: 1px 6px; margin-right: 6px; vertical-align: middle; }
+  .screen { margin: 28px; }
+  .screen > h2 { font-size: 15px; margin: 0 0 10px; font-weight: 600; }
+  .screen > .note { color: var(--ink2); font-size: 12px; margin: -4px 0 12px; }
+  .frame {
+    background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+    box-shadow: 0 1px 3px rgba(0,0,0,.06); overflow: hidden; max-width: 1100px;
+    display: grid; grid-template-columns: 200px 1fr; min-height: 480px;
+  }
+  .frame.narrow { max-width: 720px; grid-template-columns: 56px 1fr; }
+  .side { background: var(--surface); border-right: 1px solid var(--border); padding: 12px 0; display: flex; flex-direction: column; }
+  .brand { padding: 8px 16px 16px; font-weight: 600; font-size: 13px; color: var(--accent); letter-spacing: .02em; }
+  .nav a { display: flex; align-items: center; gap: 8px; padding: 8px 16px; color: var(--ink2); text-decoration: none; font-size: 13px; border-left: 3px solid transparent; }
+  .nav a.on { background: var(--accent-soft); color: var(--accent); border-left-color: var(--accent); font-weight: 600; }
+  .nav a .badge { margin-left: auto; background: var(--warn-bg); color: var(--warn); font-size: 11px; padding: 0 6px; border-radius: 8px; font-weight: 600; }
+  .side .foot { margin-top: auto; padding: 12px 16px; border-top: 1px solid var(--border); font-size: 12px; color: var(--ink3); }
+  .main { display: flex; flex-direction: column; min-width: 0; }
+  .top { display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: var(--surface); border-bottom: 1px solid var(--border); }
+  .top h3 { margin: 0; font-size: 15px; font-weight: 600; flex: 1; }
+  .saved { font-size: 12px; color: var(--income); }
+  .btn { font: 13px var(--font); padding: 6px 12px; border-radius: 4px; border: 1px solid var(--border); background: var(--surface); color: var(--ink); cursor: default; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .toolbar { display: flex; gap: 8px; align-items: center; padding: 8px 16px; background: var(--muted); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+  .chip { font-size: 12px; padding: 3px 8px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); color: var(--ink2); }
+  .chip.warn { background: var(--warn-bg); border-color: #e6d59a; color: var(--warn); }
+  .search { flex: 1; min-width: 140px; font-size: 13px; padding: 5px 10px; border: 1px solid var(--border); border-radius: 4px; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; flex: 1; min-height: 280px; }
+  .col { display: flex; flex-direction: column; border-right: 1px solid var(--border); }
+  .col:last-child { border-right: none; }
+  .col-h { padding: 8px 12px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; display: flex; justify-content: space-between; }
+  .col-h.inc { background: var(--income-bg); color: var(--income); }
+  .col-h.exp { background: var(--expense-bg); color: var(--expense); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; font-weight: 600; color: var(--ink3); font-size: 11px; text-transform: uppercase; padding: 6px 10px; border-bottom: 1px solid var(--border); background: var(--surface); position: sticky; top: 0; }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--muted); }
+  td.amt { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+  tr.nr { background: var(--warn-bg); }
+  tr.nr td:first-child::before { content: "● "; color: var(--warn); font-size: 9px; }
+  .empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--ink3); gap: 12px; padding: 40px; text-align: center; }
+  .summary { display: flex; gap: 24px; padding: 10px 16px; background: var(--surface); border-top: 1px solid var(--border); font-size: 13px; }
+  .summary b { font-family: var(--mono); }
+  .summary .net { margin-left: auto; font-weight: 600; }
+  .panel { padding: 20px; }
+  .steps { display: flex; gap: 0; margin-bottom: 20px; }
+  .step { flex: 1; text-align: center; font-size: 11px; color: var(--ink3); padding: 8px 4px; border-bottom: 3px solid var(--border); }
+  .step.done { color: var(--accent); border-bottom-color: var(--accent); }
+  .step.on { color: var(--ink); font-weight: 600; border-bottom-color: var(--accent); }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 16px; margin-bottom: 12px; }
+  .split { display: grid; grid-template-columns: 280px 1fr; gap: 12px; padding: 12px; flex: 1; }
+  .preview { background: var(--muted); border: 1px dashed var(--border); border-radius: 6px; min-height: 260px; display: flex; align-items: center; justify-content: center; color: var(--ink3); font-size: 12px; text-align: center; padding: 16px; }
+  .list { list-style: none; margin: 0; padding: 0; }
+  .list li { display: flex; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--muted); font-size: 13px; }
+  .list li code { font-family: var(--mono); font-size: 12px; background: var(--muted); padding: 2px 6px; border-radius: 3px; }
+  .callout { margin: 12px 28px 0; padding: 10px 14px; background: #fff8e6; border: 1px solid #e6d59a; border-radius: 6px; font-size: 12px; color: var(--ink2); max-width: 1100px; }
+  .narrow .brand { font-size: 0; padding: 8px; text-align: center; }
+  .narrow .brand::after { content: "SD"; font-size: 12px; color: var(--accent); }
+  .narrow .nav a { justify-content: center; padding: 10px 4px; font-size: 10px; flex-direction: column; gap: 2px; border-left: none; border-bottom: 2px solid transparent; }
+  .narrow .nav a.on { border-bottom-color: var(--accent); }
+  .narrow .side .foot { display: none; }
+</style>
+</head>
+<body>
+<header class="doc">
+  <h1>Statement Desk — Wireframes v1</h1>
+  <p>Structure only. Teal accent, dense ledger, quiet chrome. Approve decisions in <code>docs/wireframes/README.md</code> before implementation.</p>
+</header>
+
+<div class="callout"><span class="anno">D1–D4</span> Ledger is the hero: two equal columns, sticky headers, bottom summary always on, Needs review as amber row + filter chip.</div>
+
+<section class="screen">
+  <h2>1. Ledger (populated)</h2>
+  <p class="note">Sidebar hub · top actions · toolbar filters · Income | Expenditures · summary strip</p>
+  <div class="frame">
+    <aside class="side">
+      <div class="brand">Statement Desk</div>
+      <nav class="nav">
+        <a class="on" href="#">Ledger <span class="badge">3</span></a>
+        <a href="#">Import</a>
+        <a href="#">Categories</a>
+        <a href="#">Export</a>
+      </nav>
+      <div class="foot">Privacy · Erase all data</div>
+    </aside>
+    <div class="main">
+      <div class="top">
+        <h3>Ledger</h3>
+        <span class="saved">Saved</span>
+        <button class="btn">Export</button>
+        <button class="btn primary">Import</button>
+      </div>
+      <div class="toolbar">
+        <input class="search" placeholder="Search descriptions &amp; merchants" />
+        <span class="chip">Date ▾</span>
+        <span class="chip">Category ▾</span>
+        <span class="chip warn">Needs review · 3</span>
+      </div>
+      <div class="cols">
+        <div class="col">
+          <div class="col-h inc">Income <span>+ Add</span></div>
+          <table>
+            <thead><tr><th>Date</th><th>Description</th><th>Cat.</th><th>Amount</th></tr></thead>
+            <tbody>
+              <tr><td>10/01</td><td>ACME PAYROLL</td><td>Paycheck</td><td class="amt">2,450.00</td></tr>
+              <tr class="nr"><td>10/03</td><td>??? Deposit 4821</td><td>—</td><td class="amt">120.00</td></tr>
+              <tr><td>10/05</td><td>Refund STORECO</td><td>Refund</td><td class="amt">34.99</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="col">
+          <div class="col-h exp">Expenditures <span>+ Add</span></div>
+          <table>
+            <thead><tr><th>Date</th><th>Description</th><th>Cat.</th><th>Amount</th></tr></thead>
+            <tbody>
+              <tr><td>10/02</td><td>NETFLIX.COM</td><td>Subscriptions</td><td class="amt">15.99</td></tr>
+              <tr class="nr"><td>10/04</td><td>POS 8821 GROCER</td><td>—</td><td class="amt">67.40</td></tr>
+              <tr><td>10/06</td><td>CITY POWER</td><td>Utilities</td><td class="amt">98.12</td></tr>
+              <tr class="nr"><td>10/07</td><td>ATM WITHDRAWAL</td><td>—</td><td class="amt">80.00</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="summary">
+        <span>Income <b style="color:var(--income)">2,604.99</b></span>
+        <span>Expenditures <b style="color:var(--expense)">261.51</b></span>
+        <span class="net">Net <b>2,343.48</b></span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="screen">
+  <h2>2. Ledger (empty / first run)</h2>
+  <p class="note">Import is the only primary CTA. No decorative illustration.</p>
+  <div class="frame">
+    <aside class="side">
+      <div class="brand">Statement Desk</div>
+      <nav class="nav">
+        <a class="on" href="#">Ledger</a>
+        <a href="#">Import</a>
+        <a href="#">Categories</a>
+        <a href="#">Export</a>
+      </nav>
+      <div class="foot">Privacy · Erase all data</div>
+    </aside>
+    <div class="main">
+      <div class="top"><h3>Ledger</h3><span class="saved">Saved</span><button class="btn primary">Import</button></div>
+      <div class="empty">
+        <div>No transactions yet</div>
+        <div style="font-size:12px;max-width:280px">Import a bank statement (PDF, JPG, or PNG). Extraction stays on this device.</div>
+        <button class="btn primary">Import statement</button>
+      </div>
+      <div class="summary">
+        <span>Income <b>0.00</b></span><span>Expenditures <b>0.00</b></span><span class="net">Net <b>0.00</b></span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="callout"><span class="anno">D5</span> Import: stepped progress, then review before anything hits the ledger.</div>
+
+<section class="screen">
+  <h2>3. Import — progress</h2>
+  <div class="frame">
+    <aside class="side">
+      <div class="brand">Statement Desk</div>
+      <nav class="nav">
+        <a href="#">Ledger</a>
+        <a class="on" href="#">Import</a>
+        <a href="#">Categories</a>
+        <a href="#">Export</a>
+      </nav>
+      <div class="foot">Privacy · Erase all data</div>
+    </aside>
+    <div class="main">
+      <div class="top"><h3>Import statement</h3><span class="saved">Saved</span></div>
+      <div class="panel">
+        <div class="steps">
+          <div class="step done">Reading</div>
+          <div class="step done">Pages</div>
+          <div class="step done">Text</div>
+          <div class="step on">Transactions</div>
+          <div class="step">Totals</div>
+          <div class="step">Ready</div>
+        </div>
+        <div class="card">Finding transactions… <span style="color:var(--ink3)">local only · no upload</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="screen">
+  <h2>4. Import — review before commit</h2>
+  <p class="note">Left: statement preview if user kept original. Right: editable drafts · Keep / Discard · low-confidence highlighted.</p>
+  <div class="frame">
+    <aside class="side">
+      <div class="brand">Statement Desk</div>
+      <nav class="nav">
+        <a href="#">Ledger</a>
+        <a class="on" href="#">Import</a>
+        <a href="#">Categories</a>
+        <a href="#">Export</a>
+      </nav>
+      <div class="foot">Privacy · Erase all data</div>
+    </aside>
+    <div class="main">
+      <div class="top">
+        <h3>Review import</h3>
+        <button class="btn">Cancel</button>
+        <button class="btn primary">Commit to ledger</button>
+      </div>
+      <div class="split">
+        <div class="preview">Statement preview<br/>(only if “keep original” is on)</div>
+        <div>
+          <div class="card" style="padding:8px;margin:0 0 8px;font-size:12px;background:var(--warn-bg)">Totals check: extracted $2,604.99 in / $261.51 out · statement says … · <b>warn if mismatch</b></div>
+          <table>
+            <thead><tr><th></th><th>Date</th><th>Description</th><th>Type</th><th>Amt</th><th></th></tr></thead>
+            <tbody>
+              <tr><td>☐</td><td>10/01</td><td>ACME PAYROLL</td><td>Income</td><td class="amt">2450.00</td><td>Keep</td></tr>
+              <tr class="nr"><td>☐</td><td>10/03</td><td>??? Deposit</td><td>Income</td><td class="amt">120.00</td><td>Keep</td></tr>
+              <tr><td>☐</td><td>10/02</td><td>NETFLIX.COM</td><td>Expense</td><td class="amt">15.99</td><td>Discard</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="screen">
+  <h2>5. Categories &amp; rules</h2>
+  <div class="frame">
+    <aside class="side">
+      <div class="brand">Statement Desk</div>
+      <nav class="nav">
+        <a href="#">Ledger</a>
+        <a href="#">Import</a>
+        <a class="on" href="#">Categories</a>
+        <a href="#">Export</a>
+      </nav>
+      <div class="foot">Privacy · Erase all data</div>
+    </aside>
+    <div class="main">
+      <div class="top"><h3>Categories &amp; rules</h3><button class="btn primary">Add category</button></div>
+      <div class="panel" style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+        <div class="card">
+          <div style="font-weight:600;margin-bottom:8px">Categories</div>
+          <ul class="list">
+            <li>Paycheck <span style="color:var(--ink3);margin-left:auto">Income</span></li>
+            <li>Groceries <span style="color:var(--ink3);margin-left:auto">Expense</span></li>
+            <li>Subscriptions <span style="color:var(--ink3);margin-left:auto">Expense</span></li>
+          </ul>
+        </div>
+        <div class="card">
+          <div style="font-weight:600;margin-bottom:8px">Rules (first match wins)</div>
+          <ul class="list">
+            <li><code>contains "NETFLIX"</code> → Subscriptions</li>
+            <li><code>contains "PG&amp;E"</code> → Utilities</li>
+          </ul>
+          <button class="btn" style="margin-top:8px">Add rule</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="screen">
+  <h2>6. Export</h2>
+  <div class="frame">
+    <aside class="side">
+      <div class="brand">Statement Desk</div>
+      <nav class="nav">
+        <a href="#">Ledger</a>
+        <a href="#">Import</a>
+        <a href="#">Categories</a>
+        <a class="on" href="#">Export</a>
+      </nav>
+      <div class="foot">Privacy · Erase all data</div>
+    </aside>
+    <div class="main">
+      <div class="top"><h3>Export</h3></div>
+      <div class="panel">
+        <div class="card">Downloads stay on this device. No cloud.</div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px">
+          <button class="btn">CSV</button>
+          <button class="btn">XLSX</button>
+          <button class="btn">PDF summary</button>
+          <button class="btn">JSON backup</button>
+          <button class="btn primary">QuickBooks CSV</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="screen">
+  <h2>7. Narrow shell (&lt; ~800px)</h2>
+  <p class="note">Sidebar collapses to short labels; summary and two columns stack in implementation (shown still side-by-side for density target).</p>
+  <div class="frame narrow">
+    <aside class="side">
+      <div class="brand">Statement Desk</div>
+      <nav class="nav">
+        <a class="on" href="#">Led.</a>
+        <a href="#">Imp.</a>
+        <a href="#">Cat.</a>
+        <a href="#">Exp.</a>
+      </nav>
+    </aside>
+    <div class="main">
+      <div class="top"><h3>Ledger</h3><button class="btn primary">Import</button></div>
+      <div class="empty" style="min-height:200px;font-size:12px">Same ledger density; columns stack vertically on narrow widths.</div>
+    </div>
+  </div>
+</section>
+
+</body>
+</html>
