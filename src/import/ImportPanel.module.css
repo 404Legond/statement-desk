@@ -70,7 +70,7 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  height: 176px;
+  height: 160px;
   flex-shrink: 0;
   padding: 20px 24px;
   background: var(--sd-surface);
@@ -167,7 +167,7 @@
 
 .table {
   flex: 1;
-  min-height: 220px;
+  min-height: 200px;
   display: flex;
   flex-direction: column;
   background: var(--sd-surface);
