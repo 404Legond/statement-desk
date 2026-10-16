@@ -8,8 +8,6 @@ type Props = {
   transactions: Transaction[];
   onNavigate: (id: NavId) => void;
   onAdd: (type: TransactionType) => void;
-  onClearDemo?: () => void;
-  onLoadDemo?: () => void;
 };
 
 type AccountRow = { name: string; balance: number; reviewed: boolean };
@@ -65,7 +63,7 @@ function TileIcon({ kind }: { kind: string }) {
   }
 }
 
-export function Home({ transactions, onNavigate, onClearDemo, onLoadDemo }: Props) {
+export function Home({ transactions, onNavigate, onAdd }: Props) {
   const stats = useMemo(() => {
     const income = transactions.filter((t) => t.type === "income").reduce((s, t) => s + t.amount, 0);
     const spend = transactions.filter((t) => t.type === "expenditure").reduce((s, t) => s + t.amount, 0);
@@ -124,8 +122,7 @@ export function Home({ transactions, onNavigate, onClearDemo, onLoadDemo }: Prop
 
     return {
       recent, reviewQueue, months, monthMax, topCats, catMax, income, spend, net,
-      reviewCount: review.length, reviewAmt, accounts, hasDemo: transactions.some((t) => t.demo),
-      realTotal: transactions.reduce((s, t) => s + Math.abs(t.amount), 0),
+      reviewCount: review.length, reviewAmt, accounts,
     };
   }, [transactions]);
 
@@ -138,9 +135,58 @@ export function Home({ transactions, onNavigate, onClearDemo, onLoadDemo }: Prop
     { id: "ledger" as const, label: "Net cash flow", tone: "rose", icon: "cashflow" },
   ];
 
+  if (transactions.length === 0) {
+    return (
+      <div className={styles.home}>
+        <header className={styles.hero}>
+          <h1 className={styles.greeting}>{greetingFor()}!</h1>
+          <p className={styles.subtitle}>Your private workspace — everything stays on this device.</p>
+        </header>
+
+        <section className={styles.onboard} aria-labelledby="onboard-title">
+          <div className={styles.onboardMain}>
+            <IconCircle tone="teal"><TileIcon kind="import" /></IconCircle>
+            <h2 id="onboard-title" className={styles.onboardTitle}>Bring in your first statement</h2>
+            <p className={styles.onboardText}>
+              Import a bank or card statement and we’ll sort every line into income and expenditures.
+              Processing runs on this device — nothing is uploaded.
+            </p>
+            <div className={styles.onboardActions}>
+              <button type="button" className={styles.btnPrimary} onClick={() => onNavigate("import")}>Import statement</button>
+              <button type="button" className={styles.btnGhost} onClick={() => { onAdd("income"); onNavigate("ledger"); }}>Add income</button>
+              <button type="button" className={styles.btnGhost} onClick={() => { onAdd("expenditure"); onNavigate("ledger"); }}>Add expense</button>
+            </div>
+          </div>
+          <ol className={styles.steps}>
+            <li><span className={styles.stepNum}>1</span><div><strong>Import</strong><span>Drop a statement file.</span></div></li>
+            <li><span className={styles.stepNum}>2</span><div><strong>Review</strong><span>Confirm flagged rows and categories.</span></div></li>
+            <li><span className={styles.stepNum}>3</span><div><strong>Export</strong><span>Download a clean spreadsheet.</span></div></li>
+          </ol>
+        </section>
+
+        <div className={styles.insights}>
+          {[
+            { t: "Income vs spend", m: "Import a statement to see cash flow by month.", icon: "cashflow" },
+            { t: "For review", m: "Rows that need a category will queue up here.", icon: "review" },
+            { t: "Top spending", m: "Your biggest expense categories will show here.", icon: "categories" },
+          ].map((w) => (
+            <section key={w.t} className={`${styles.widget} ${styles.widgetEmpty}`}>
+              <p className={styles.cardEyebrow}>{w.t}</p>
+              <div className={styles.emptyPrompt}>
+                <span className={styles.emptyIcon} aria-hidden><TileIcon kind={w.icon} /></span>
+                <p>{w.m}</p>
+                <button type="button" className={styles.feedLink} onClick={() => onNavigate("import")}>Import statement</button>
+              </div>
+            </section>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className={styles.home}>
-      {/* Hero — greeting first; sample chip demoted */}
+      {/* Hero — greeting first */}
       <header className={styles.hero}>
         <h1 className={styles.greeting}>{greetingFor()}!</h1>
         <p className={styles.subtitle}>Your private workspace — everything stays on this device.</p>
@@ -394,18 +440,6 @@ export function Home({ transactions, onNavigate, onClearDemo, onLoadDemo }: Prop
         )}
       </section>
 
-      {/* Sample chip — discreet footer, never on the hero */}
-      {stats.hasDemo ? (
-        <p className={styles.demoFoot} role="status">
-          <span className={styles.demoTag}>Sample data</span>
-          {onClearDemo && (<><span aria-hidden>·</span><button type="button" className={styles.linkBtn} onClick={onClearDemo}>Clear</button></>)}
-        </p>
-      ) : stats.realTotal === 0 && onLoadDemo ? (
-        <p className={styles.demoFoot} role="status">
-          <span>No real amounts yet.</span>
-          <button type="button" className={styles.linkBtn} onClick={onLoadDemo}>Load sample data</button>
-        </p>
-      ) : null}
     </div>
   );
 }

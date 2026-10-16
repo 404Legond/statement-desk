@@ -5,12 +5,10 @@ import { ExportPanel } from "./export/ExportPanel";
 import { Home } from "./home/Home";
 import { ImportPanel } from "./import/ImportPanel";
 import { Workspace } from "./spreadsheet/Workspace";
-import { buildDemoTransactions } from "./seed/demo";
 import {
   clearDemoTransactions,
   deleteTransaction,
   saveTransaction,
-  seedDemoIfEmpty,
   ensureSeeded,
   getLastSavedAt,
   listTransactions,
@@ -42,14 +40,15 @@ export default function App() {
     let cancelled = false;
     (async () => {
       await ensureSeeded();
-      const seeded = await seedDemoIfEmpty(() => buildDemoTransactions());
+      // Owner policy: no fake data. Purge any sample rows left by older builds.
+      await clearDemoTransactions({ touch: false });
       const [rows, stored] = await Promise.all([
         listTransactions(),
         getLastSavedAt(),
       ]);
       if (!cancelled) {
         setTransactions(rows);
-        const saved = stored ?? (seeded || rows.length > 0 ? new Date().toISOString() : null);
+        const saved = stored ?? (rows.length > 0 ? new Date().toISOString() : null);
         setLastSavedAt(saved);
         setReady(true);
       }
@@ -107,19 +106,6 @@ export default function App() {
     if (iso) pulseSaved(iso);
   }, [transactions, applyLocal, pulseSaved]);
 
-  const handleClearDemo = useCallback(async () => {
-    applyLocal((rows) => rows.filter((r) => !r.demo));
-    pulseSaved(await clearDemoTransactions());
-  }, [applyLocal, pulseSaved]);
-
-  const handleLoadDemo = useCallback(async () => {
-    const demo = buildDemoTransactions();
-    applyLocal((rows) => [...rows.filter((r) => !r.demo), ...demo]);
-    let iso = "";
-    for (const t of demo) iso = await saveTransaction(t);
-    if (iso) pulseSaved(iso);
-  }, [applyLocal, pulseSaved]);
-
   const goImport = () => setNav("import");
 
   return (
@@ -139,8 +125,6 @@ export default function App() {
           transactions={transactions}
           onNavigate={setNav}
           onAdd={handleAdd}
-          onClearDemo={handleClearDemo}
-          onLoadDemo={handleLoadDemo}
         />
       )}
       {nav === "ledger" && (
@@ -150,7 +134,7 @@ export default function App() {
           onUpdate={handleUpdate}
           onDelete={handleDelete}
           onMove={handleMove}
-          onClearDemo={handleClearDemo}
+          onImport={goImport}
           globalQuery={searchQuery}
         />
       )}

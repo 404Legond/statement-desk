@@ -11,12 +11,12 @@ type Props = {
   onUpdate: (t: Transaction) => void;
   onDelete: (ids: string[]) => void;
   onMove: (ids: string[]) => void;
-  onClearDemo: () => void;
+  onImport?: () => void;
   /** Optional query from the shell search bar. */
   globalQuery?: string;
 };
 
-export function Workspace({ transactions, onAdd, onUpdate, onDelete, onMove, onClearDemo, globalQuery = "" }: Props) {
+export function Workspace({ transactions, onAdd, onUpdate, onDelete, onMove, onImport, globalQuery = "" }: Props) {
   const [query, setQuery] = useState(globalQuery);
   const [category, setCategory] = useState("");
   const [account, setAccount] = useState("");
@@ -53,19 +53,33 @@ export function Workspace({ transactions, onAdd, onUpdate, onDelete, onMove, onC
   const allSpend = transactions.filter((t) => t.type === "expenditure").reduce((s, t) => s + t.amount, 0);
   const net = allIncome - allSpend;
   const reviewCount = transactions.filter((t) => t.needsReview).length;
-  const hasDemo = transactions.some((t) => t.demo);
   const filtered = visible.length !== transactions.length;
 
   return (
     <div className={styles.workspace}>
-      {hasDemo && (
-        <div className={styles.demoBar} role="status">
-          <span className={styles.demoTag}>Sample data</span>
-          These rows are demo transactions so you can try the ledger. Import a statement to replace them.
-          <button type="button" className={styles.linkBtn} onClick={onClearDemo}>Clear sample data</button>
+      {transactions.length === 0 ? (
+        <div className={styles.grid}>
+          {(["income", "expenditure"] as const).map((type) => (
+            <section key={type} className={styles.emptyPanel} aria-label={type === "income" ? "Income" : "Expenditures"}>
+              <h2 className={styles.emptyTitle}>{type === "income" ? "Income" : "Expenditures"}</h2>
+              <div className={styles.emptyBody}>
+                <p className={styles.emptyHead}>No transactions yet</p>
+                <p className={styles.emptyText}>
+                  {type === "income"
+                    ? "Deposits and payments you receive will appear here."
+                    : "Purchases, bills, and withdrawals will appear here."}
+                </p>
+                <div className={styles.emptyActions}>
+                  {onImport && <button type="button" className={styles.btnPrimary} onClick={onImport}>Import statement</button>}
+                  <button type="button" className={styles.btnGhost} onClick={() => onAdd(type)}>
+                    Add {type === "income" ? "income" : "expense"}
+                  </button>
+                </div>
+              </div>
+            </section>
+          ))}
         </div>
-      )}
-
+      ) : (<>
       <div className={styles.toolbar}>
         <div className={styles.search}>
           <span aria-hidden>⌕</span>
@@ -114,6 +128,7 @@ export function Workspace({ transactions, onAdd, onUpdate, onDelete, onMove, onC
         <Stat label="Needs review" value={`${reviewCount} ${reviewCount === 1 ? "row" : "rows"}`} tone={reviewCount ? "warn" : undefined} />
         <Stat label="Transactions" value={String(transactions.length)} />
       </footer>
+      </>)}
     </div>
   );
 }

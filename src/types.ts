@@ -11,6 +11,7 @@ export type Transaction = {
   needsReview: boolean;
   sourceStatementId?: string;
   /** True for sample rows seeded on first run. */
+  /** Legacy: sample rows from pre-release builds; purged on load. */
   demo?: boolean;
   createdAt: string;
   updatedAt: string;
