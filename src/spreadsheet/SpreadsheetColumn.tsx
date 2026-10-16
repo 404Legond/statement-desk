@@ -16,6 +16,9 @@ type Props = {
   onUpdate: (t: Transaction) => void;
   onDelete: (ids: string[]) => void;
   onMove: (ids: string[]) => void;
+  onImport?: () => void;
+  /** True when workspace filters hide some ledger rows. */
+  filtered?: boolean;
 };
 
 function sortRows(rows: Transaction[], sort: SortKey) {
@@ -25,7 +28,7 @@ function sortRows(rows: Transaction[], sort: SortKey) {
   return r;
 }
 
-export function SpreadsheetColumn({ type, rows, sort, categories, onAdd, onUpdate, onDelete, onMove }: Props) {
+export function SpreadsheetColumn({ type, rows, sort, categories, onAdd, onUpdate, onDelete, onMove, onImport, filtered }: Props) {
   const isIncome = type === "income";
   const title = isIncome ? "Income" : "Expenditures";
   const sorted = useMemo(() => sortRows(rows, sort), [rows, sort]);
@@ -149,7 +152,28 @@ export function SpreadsheetColumn({ type, rows, sort, categories, onAdd, onUpdat
           </thead>
           <tbody>
             {sorted.length === 0 ? (
-              <tr><td colSpan={5} className={styles.empty}>No matching rows.</td></tr>
+              <tr>
+                <td colSpan={5} className={styles.empty}>
+                  <div className={styles.emptyFilter}>
+                    <p className={styles.emptyFilterHead}>{filtered ? "No matching rows" : "No rows in this column"}</p>
+                    <p className={styles.emptyFilterText}>
+                      {filtered
+                        ? "Try clearing filters, or import another statement."
+                        : "Import a statement or add a row to fill this register."}
+                    </p>
+                    <div className={styles.emptyFilterActions}>
+                      {onImport && (
+                        <button type="button" className={styles.emptyPrimary} onClick={onImport}>
+                          Import statement
+                        </button>
+                      )}
+                      <button type="button" className={styles.emptyGhost} onClick={onAdd}>
+                        + Add row
+                      </button>
+                    </div>
+                  </div>
+                </td>
+              </tr>
             ) : sorted.map((row) => (
               <tr key={row.id} className={`${row.needsReview ? styles.review : ""} ${selected.has(row.id) ? styles.selected : ""}`}>
                 <td><input type="checkbox" checked={selected.has(row.id)} onChange={() => toggle(row.id)} aria-label={`Select ${row.description}`} /></td>

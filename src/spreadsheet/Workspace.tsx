@@ -16,6 +16,24 @@ type Props = {
   globalQuery?: string;
 };
 
+function EmptyIcon({ kind }: { kind: "income" | "spend" }) {
+  return (
+    <span className={styles.emptyIcon} aria-hidden>
+      {kind === "income" ? (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M12 19V5" />
+          <path d="M5 12l7-7 7 7" />
+        </svg>
+      ) : (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M12 5v14" />
+          <path d="M19 12l-7 7-7-7" />
+        </svg>
+      )}
+    </span>
+  );
+}
+
 export function Workspace({ transactions, onAdd, onUpdate, onDelete, onMove, onImport, globalQuery = "" }: Props) {
   const [query, setQuery] = useState(globalQuery);
   const [category, setCategory] = useState("");
@@ -32,7 +50,10 @@ export function Workspace({ transactions, onAdd, onUpdate, onDelete, onMove, onI
     [transactions],
   );
   const categories = useMemo(
-    () => [...new Set([...DEFAULT_CATEGORIES.map((c) => c.name), ...transactions.map((t) => t.category)])].filter(Boolean),
+    () =>
+      [...new Set([...DEFAULT_CATEGORIES.map((c) => c.name), ...transactions.map((t) => t.category)])].filter(
+        Boolean,
+      ),
     [transactions],
   );
 
@@ -40,7 +61,10 @@ export function Workspace({ transactions, onAdd, onUpdate, onDelete, onMove, onI
     const q = query.trim().toLowerCase();
     return transactions.filter(
       (t) =>
-        (!q || t.description.toLowerCase().includes(q) || t.amount.toFixed(2).includes(q) || (t.category || "").toLowerCase().includes(q)) &&
+        (!q ||
+          t.description.toLowerCase().includes(q) ||
+          t.amount.toFixed(2).includes(q) ||
+          (t.category || "").toLowerCase().includes(q)) &&
         (!category || t.category === category) &&
         (!account || t.account === account) &&
         (!reviewOnly || t.needsReview),
@@ -55,22 +79,37 @@ export function Workspace({ transactions, onAdd, onUpdate, onDelete, onMove, onI
   const reviewCount = transactions.filter((t) => t.needsReview).length;
   const filtered = visible.length !== transactions.length;
 
-  return (
-    <div className={styles.workspace}>
-      {transactions.length === 0 ? (
+  if (transactions.length === 0) {
+    return (
+      <div className={styles.workspace}>
         <div className={styles.grid}>
           {(["income", "expenditure"] as const).map((type) => (
-            <section key={type} className={styles.emptyPanel} aria-label={type === "income" ? "Income" : "Expenditures"}>
-              <h2 className={styles.emptyTitle}>{type === "income" ? "Income" : "Expenditures"}</h2>
+            <section
+              key={type}
+              className={styles.emptyPanel}
+              aria-label={type === "income" ? "Income" : "Expenditures"}
+            >
+              <div className={styles.emptyTitleRow}>
+                <span
+                  className={`${styles.emptySwatch} ${type === "income" ? styles.emptySwatchIncome : styles.emptySwatchExpense}`}
+                  aria-hidden
+                />
+                <h2 className={styles.emptyTitle}>{type === "income" ? "Income" : "Expenditures"}</h2>
+              </div>
               <div className={styles.emptyBody}>
+                <EmptyIcon kind={type === "income" ? "income" : "spend"} />
                 <p className={styles.emptyHead}>No transactions yet</p>
                 <p className={styles.emptyText}>
                   {type === "income"
-                    ? "Deposits and payments you receive will appear here."
-                    : "Purchases, bills, and withdrawals will appear here."}
+                    ? "Deposits and payments you receive will appear here after you import a statement or add a row."
+                    : "Purchases, bills, and withdrawals will appear here after you import a statement or add a row."}
                 </p>
                 <div className={styles.emptyActions}>
-                  {onImport && <button type="button" className={styles.btnPrimary} onClick={onImport}>Import statement</button>}
+                  {onImport && (
+                    <button type="button" className={styles.btnPrimary} onClick={onImport}>
+                      Import statement
+                    </button>
+                  )}
                   <button type="button" className={styles.btnGhost} onClick={() => onAdd(type)}>
                     Add {type === "income" ? "income" : "expense"}
                   </button>
@@ -79,20 +118,34 @@ export function Workspace({ transactions, onAdd, onUpdate, onDelete, onMove, onI
             </section>
           ))}
         </div>
-      ) : (<>
+      </div>
+    );
+  }
+
+  return (
+    <div className={styles.workspace}>
       <div className={styles.toolbar}>
         <div className={styles.search}>
           <span aria-hidden>⌕</span>
-          <input type="search" placeholder="Filter this ledger…" value={query}
-            onChange={(e) => setQuery(e.target.value)} aria-label="Filter transactions" />
+          <input
+            type="search"
+            placeholder="Filter this ledger…"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            aria-label="Filter transactions"
+          />
         </div>
         <select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Category filter">
           <option value="">All categories</option>
-          {categories.map((c) => <option key={c}>{c}</option>)}
+          {categories.map((c) => (
+            <option key={c}>{c}</option>
+          ))}
         </select>
         <select value={account} onChange={(e) => setAccount(e.target.value)} aria-label="Account filter">
           <option value="">All accounts</option>
-          {accounts.map((a) => <option key={a}>{a}</option>)}
+          {accounts.map((a) => (
+            <option key={a}>{a}</option>
+          ))}
         </select>
         <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} aria-label="Sort">
           <option value="date-desc">Date · newest</option>
@@ -100,35 +153,67 @@ export function Workspace({ transactions, onAdd, onUpdate, onDelete, onMove, onI
           <option value="amount-desc">Amount · high to low</option>
           <option value="amount-asc">Amount · low to high</option>
         </select>
-        <button type="button" className={`${styles.chip} ${reviewOnly ? styles.chipOn : ""}`}
-          aria-pressed={reviewOnly} onClick={() => setReviewOnly((v) => !v)}>
+        <button
+          type="button"
+          className={`${styles.chip} ${reviewOnly ? styles.chipOn : ""}`}
+          aria-pressed={reviewOnly}
+          onClick={() => setReviewOnly((v) => !v)}
+        >
           Needs review <span className={styles.chipCount}>{reviewCount}</span>
         </button>
         {filtered && (
           <span className={styles.filterNote}>
             Showing {visible.length} of {transactions.length}
-            <button type="button" className={styles.linkBtn}
-              onClick={() => { setQuery(""); setCategory(""); setAccount(""); setReviewOnly(false); }}>Reset</button>
+            <button
+              type="button"
+              className={styles.linkBtn}
+              onClick={() => {
+                setQuery("");
+                setCategory("");
+                setAccount("");
+                setReviewOnly(false);
+              }}
+            >
+              Reset
+            </button>
           </span>
         )}
       </div>
 
       <div className={styles.grid}>
         {(["income", "expenditure"] as const).map((type) => (
-          <SpreadsheetColumn key={type} type={type} rows={type === "income" ? income : spend} sort={sort}
-            categories={categories} onAdd={() => onAdd(type)} onUpdate={onUpdate} onDelete={onDelete} onMove={onMove} />
+          <SpreadsheetColumn
+            key={type}
+            type={type}
+            rows={type === "income" ? income : spend}
+            sort={sort}
+            categories={categories}
+            onAdd={() => onAdd(type)}
+            onUpdate={onUpdate}
+            onDelete={onDelete}
+            onMove={onMove}
+            onImport={onImport}
+            filtered={filtered}
+          />
         ))}
       </div>
 
       <footer className={styles.summary} aria-live="polite">
         <Stat label="Total income" value={formatMoney(allIncome)} tone="income" />
         <Stat label="Total expenditures" value={formatMoney(allSpend)} tone="expense" />
-        <Stat label="Net cash flow" value={(net >= 0 ? "+" : "−") + formatMoney(Math.abs(net))} tone={net >= 0 ? "income" : "expense"} />
+        <Stat
+          label="Net cash flow"
+          value={(net >= 0 ? "+" : "−") + formatMoney(Math.abs(net))}
+          tone={net >= 0 ? "income" : "expense"}
+        />
         <div className={styles.summarySpacer} />
-        <Stat label="Needs review" value={`${reviewCount} ${reviewCount === 1 ? "row" : "rows"}`} tone={reviewCount ? "warn" : undefined} />
+        <Stat
+          label="Needs review"
+          value={`${reviewCount} ${reviewCount === 1 ? "row" : "rows"}`}
+          tone={reviewCount ? "warn" : undefined}
+        />
         <Stat label="Transactions" value={String(transactions.length)} />
       </footer>
-      </>)}
     </div>
   );
 }
