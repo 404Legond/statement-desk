@@ -56,3 +56,9 @@
   padding: var(--sd-space-3);
   border-radius: var(--sd-radius-sm);
 }
+
+.status {
+  margin-top: var(--sd-space-3);
+  color: var(--sd-ink-secondary);
+  font-size: var(--sd-text-sm);
+}
