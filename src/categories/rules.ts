@@ -177,3 +177,14 @@ export function applyRules(txs: Transaction[], rules: Rule[], cats: Category[]):
   }
   return out;
 }
+
+/** Dry-run of applyRules: how many uncategorized rows each rule would fill (first match wins). */
+export function previewRules(txs: Transaction[], rules: Rule[], cats: Category[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const t of txs) {
+    if (t.category && t.category !== UNCATEGORIZED) continue;
+    const r = matchRule(t, rules, cats);
+    if (r) out.set(r.id, (out.get(r.id) ?? 0) + 1);
+  }
+  return out;
+}

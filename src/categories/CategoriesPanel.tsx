@@ -12,6 +12,7 @@ import {
   deleteRule,
   matchRule,
   moveRule,
+  previewRules,
   renameCategory,
   setCategoryKind,
   updateRule,
@@ -67,6 +68,8 @@ export function CategoriesPanel({ onSaved }: Props) {
   const uncategorized = usage.get("") ?? 0;
   const nameOf = (id: string) => cats.find((c) => c.id === id)?.name ?? "(deleted)";
   const enabledCount = rules.filter((r) => r.enabled).length;
+  const preview = useMemo(() => previewRules(txs, rules, cats), [txs, rules, cats]);
+  const willFill = [...preview.values()].reduce((a, b) => a + b, 0);
 
   const unusedTemplates = useMemo(() => {
     return STARTER_RULE_TEMPLATES.filter(
@@ -198,9 +201,9 @@ export function CategoriesPanel({ onSaved }: Props) {
           type="button"
           className={styles.primary}
           onClick={onApply}
-          disabled={!ready || !uncategorized || !enabledCount}
+          disabled={!ready || !willFill}
         >
-          Apply rules to {uncategorized} uncategorized
+          {willFill ? `Apply rules · fills ${willFill} of ${uncategorized}` : `No matches in ${uncategorized} uncategorized`}
         </button>
       </header>
 
@@ -238,6 +241,7 @@ export function CategoriesPanel({ onSaved }: Props) {
                     <th>Pattern</th>
                     <th>Match</th>
                     <th>Category</th>
+                    <th className={styles.num} title="Uncategorized rows this rule would fill now">Fills</th>
                     <th />
                   </tr>
                 </thead>
@@ -295,6 +299,7 @@ export function CategoriesPanel({ onSaved }: Props) {
                           ))}
                         </select>
                       </td>
+                      <td className={styles.num}>{r.enabled ? (preview.get(r.id) ?? 0) : "—"}</td>
                       <td className={styles.actions}>
                         <button
                           type="button"
@@ -394,7 +399,7 @@ export function CategoriesPanel({ onSaved }: Props) {
             {testHit.map(([type, hit]) => (
               <span key={type} className={styles.hit}>
                 {type === "income" ? "As income" : "As expense"}:{" "}
-                <strong>{hit ? nameOf(hit.category) : "no match"}</strong>
+                <strong>{hit ? `${nameOf(hit.category)} · rule ${rules.indexOf(hit) + 1}` : "no match"}</strong>
               </span>
             ))}
           </div>

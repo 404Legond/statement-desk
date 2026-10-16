@@ -3,7 +3,8 @@ import { listTransactions } from "../storage/db";
 import type { Transaction } from "../types";
 import { downloadBlob } from "./download";
 import { buildExport, type ExportFormat } from "./formats";
-import { filterByScope, type ExportScope } from "./scope";
+import { filterByRange, filterByScope, summarizeScope, type DateRange, type ExportScope } from "./scope";
+import { formatMoney } from "../spreadsheet/format";
 import styles from "./ExportPanel.module.css";
 
 const MENU: {
@@ -42,6 +43,8 @@ export function ExportPanel() {
   const [busy, setBusy] = useState<ExportFormat | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [pending, setPending] = useState<ExportFormat | null>(null);
+  const [range, setRange] = useState<DateRange>({});
+  const rangeInvalid = !!(range.from && range.to && range.from > range.to);
 
   const refresh = useCallback(async () => {
     const txns = await listTransactions();
@@ -59,7 +62,18 @@ export function ExportPanel() {
     };
   }, []);
 
-  const scoped = useMemo(() => filterByScope(rows ?? [], scope), [rows, scope]);
+  const ranged = useMemo(() => filterByRange(rows ?? [], range), [rows, range]);
+  const scoped = useMemo(() => (rangeInvalid ? [] : filterByScope(ranged, scope)), [ranged, scope, rangeInvalid]);
+  const summary = useMemo(() => summarizeScope(scoped), [scoped]);
+
+  useEffect(() => {
+    if (!pending) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && busy === null) setPending(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [pending, busy]);
   const total = rows?.length ?? null;
 
   const runExport = useCallback(
@@ -69,7 +83,7 @@ export function ExportPanel() {
       setPending(null);
       try {
         const txns = await refresh();
-        const slice = filterByScope(txns, scope);
+        const slice = filterByScope(filterByRange(txns, range), scope);
         if (slice.length === 0) {
           setMessage("Nothing to export for this scope. Change scope or add ledger rows first.");
           return;
@@ -85,7 +99,7 @@ export function ExportPanel() {
         setBusy(null);
       }
     },
-    [refresh, scope],
+    [refresh, scope, range],
   );
 
   return (
@@ -107,10 +121,29 @@ export function ExportPanel() {
             >
               {s.label}
               <span className={styles.scopeCount}>
-                {rows === null ? "…" : filterByScope(rows, s.id).length}
+                {rows === null ? "…" : filterByScope(ranged, s.id).length}
               </span>
             </button>
           ))}
+        </div>
+
+        <div className={styles.rangeBar} role="group" aria-label="Date range">
+          <label>
+            From
+            <input type="date" className={styles.dateInput} value={range.from ?? ""} aria-invalid={rangeInvalid}
+              onChange={(e) => setRange((r) => ({ ...r, from: e.target.value || undefined }))} />
+          </label>
+          <label>
+            To
+            <input type="date" className={styles.dateInput} value={range.to ?? ""} aria-invalid={rangeInvalid}
+              onChange={(e) => setRange((r) => ({ ...r, to: e.target.value || undefined }))} />
+          </label>
+          {range.from || range.to ? (
+            <button type="button" className={styles.btn} onClick={() => setRange({})}>Clear dates</button>
+          ) : (
+            <span className={styles.muted}>All dates</span>
+          )}
+          {rangeInvalid ? <span className={styles.rangeError} role="alert">“From” is after “To”.</span> : null}
         </div>
 
         <div className={styles.card}>
@@ -209,6 +242,16 @@ export function ExportPanel() {
               {scoped.length === 1 ? "" : "s"} ({scopeLabel(scope)}). The file stays on this
               computer.
             </p>
+            <dl className={styles.summary}>
+              <dt>Dates</dt>
+              <dd className={styles.mono}>{summary.first ? `${summary.first} → ${summary.last}` : "—"}</dd>
+              <dt>Income</dt>
+              <dd className={styles.mono}>{formatMoney(summary.incomeCents / 100)}</dd>
+              <dt>Spend</dt>
+              <dd className={styles.mono}>{formatMoney(summary.spendCents / 100)}</dd>
+              <dt>Needs review</dt>
+              <dd className={styles.mono}>{summary.needsReview}</dd>
+            </dl>
             <div className={styles.confirmActions}>
               <button
                 type="button"
