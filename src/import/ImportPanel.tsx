@@ -5,6 +5,11 @@ import {
   type StoredStatement,
 } from "../storage/db";
 import styles from "./ImportPanel.module.css";
+import {
+  candidatesFromText,
+  extractPdfText,
+  type TextCandidate,
+} from "./extractPdfText";
 
 const PIPELINE = [
   "Reading file",
@@ -17,9 +22,6 @@ const PIPELINE = [
 
 const ACCEPT =
   ".pdf,image/png,image/jpeg,image/jpg,application/pdf";
-
-const OCR_STATUS =
-  "Text extraction isn’t hooked up yet";
 
 type ProcessState = "idle" | "saving" | "ocr-pending" | "error";
 
@@ -65,11 +67,15 @@ export function ImportPanel() {
   const [processState, setProcessState] = useState<ProcessState>("idle");
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [activeStep, setActiveStep] = useState(-1);
+  const [candidates, setCandidates] = useState<TextCandidate[]>([]);
+  const [extractMeta, setExtractMeta] = useState<string | null>(null);
 
   const resetProcess = () => {
     setProcessState("idle");
     setStatusMsg(null);
     setActiveStep(-1);
+    setCandidates([]);
+    setExtractMeta(null);
   };
 
   const takeFile = useCallback(
@@ -159,14 +165,41 @@ export function ImportPanel() {
     setProcessState("saving");
     setStatusMsg(null);
     setActiveStep(0);
+    setCandidates([]);
+    setExtractMeta(null);
     try {
-      // Confirm the local copy is still available for a future OCR pass.
+      const isPdf =
+        file.type.toLowerCase().includes("pdf") || file.name.toLowerCase().endsWith(".pdf");
       setActiveStep(1);
-      await new Promise((r) => setTimeout(r, 120));
+      if (!isPdf) {
+        setActiveStep(2);
+        setProcessState("ocr-pending");
+        setStatusMsg(
+          "Image OCR isn’t hooked up yet. PDF text extract works locally — drop a text PDF, or keep this file for later.",
+        );
+        return;
+      }
+      const data = await file.arrayBuffer();
       setActiveStep(2);
-      setProcessState("ocr-pending");
-      setStatusMsg(OCR_STATUS);
-      // File stays selected; extracted table stays honestly empty.
+      const extracted = await extractPdfText(data);
+      setActiveStep(3);
+      const found = candidatesFromText(extracted.fullText);
+      setCandidates(found);
+      setExtractMeta(
+        `${extracted.pageCount} page${extracted.pageCount === 1 ? "" : "s"} · ${extracted.fullText.length.toLocaleString()} characters of text`,
+      );
+      setActiveStep(found.length ? 5 : 3);
+      if (found.length) {
+        setProcessState("idle");
+        setStatusMsg(
+          `Found ${found.length} possible row${found.length === 1 ? "" : "s"} from text (review carefully — confidence is heuristic only).`,
+        );
+      } else {
+        setProcessState("ocr-pending");
+        setStatusMsg(
+          "PDF text was read on this device, but no date+amount lines were detected. Nothing was invented. Transaction parsing comes next.",
+        );
+      }
     } catch (e) {
       setProcessState("error");
       setStatusMsg(e instanceof Error ? e.message : "Could not process that file.");
@@ -273,12 +306,18 @@ export function ImportPanel() {
             className={`${styles.status} ${processState === "error" ? styles.statusError : styles.statusInfo}`}
             role="status"
           >
-            <strong>{processState === "ocr-pending" ? "Not ready yet" : processState === "error" ? "Something went wrong" : "Status"}</strong>
+            <strong>
+              {processState === "error"
+                ? "Something went wrong"
+                : processState === "ocr-pending"
+                  ? extractMeta
+                    ? "Text read — no rows yet"
+                    : "Not ready yet"
+                  : "Status"}
+            </strong>
             <span>{statusMsg}</span>
-            {processState === "ocr-pending" && (
-              <span className={styles.statusHint}>
-                Your file stays selected and stored locally. Extracted rows will appear here once text recognition is wired up — we will never invent placeholder transactions.
-              </span>
+            {extractMeta && (
+              <span className={styles.statusHint}>{extractMeta} · pdf.js · this device only</span>
             )}
           </div>
         )}
@@ -296,16 +335,42 @@ export function ImportPanel() {
             <span className={styles.r}>Amount</span>
             <span>Confidence</span>
           </div>
-          <div className={styles.emptyExtract} role="status">
-            <p className={styles.emptyExtractTitle}>No rows extracted yet</p>
-            <p className={styles.emptyExtractText}>
-              {file
-                ? processState === "ocr-pending"
-                  ? "Text extraction isn’t hooked up yet — nothing was invented from this file."
-                  : "Process the statement when you’re ready. Extraction will fill this table for review."
-                : "Choose a statement file to get started. Nothing is uploaded."}
-            </p>
-          </div>
+          {candidates.length > 0 ? (
+            candidates.map((r) => (
+              <div key={r.key} className={styles.dataRow}>
+                <label className={styles.keepCell}>
+                  <input
+                    type="checkbox"
+                    checked={r.keep}
+                    onChange={() =>
+                      setCandidates((prev) =>
+                        prev.map((x) => (x.key === r.key ? { ...x, keep: !x.keep } : x)),
+                      )
+                    }
+                    aria-label={`Keep ${r.description}`}
+                  />
+                </label>
+                <span className={styles.dateCell}>{r.date}</span>
+                <span className={styles.descCell} title={r.description}>{r.description}</span>
+                <span>{r.type === "income" ? "Income" : "Spend"}</span>
+                <span className={styles.r}>{r.amount.toFixed(2)}</span>
+                <span>{r.confidence === "medium" ? "Check" : "Review"}</span>
+              </div>
+            ))
+          ) : (
+            <div className={styles.emptyExtract} role="status">
+              <p className={styles.emptyExtractTitle}>No rows extracted yet</p>
+              <p className={styles.emptyExtractText}>
+                {file
+                  ? processState === "ocr-pending"
+                    ? extractMeta
+                      ? `Read ${extractMeta} locally — no date+amount lines matched. Nothing was invented.`
+                      : "Image OCR isn’t ready yet. PDF text extract runs on this device when you Process a PDF."
+                    : "Process the statement when you’re ready. PDF text is extracted locally for review."
+                  : "Choose a statement file to get started. Nothing is uploaded."}
+              </p>
+            </div>
+          )}
         </div>
       </section>
 
@@ -313,9 +378,9 @@ export function ImportPanel() {
         <h2 className={styles.h}>Processing</h2>
         <ol className={styles.steps}>
           {PIPELINE.map((s, i) => {
-            const done = activeStep > i || (processState === "ocr-pending" && i < 2);
-            const active = activeStep === i && processState !== "ocr-pending";
-            const blocked = processState === "ocr-pending" && i >= 2;
+            const done = activeStep > i || (candidates.length > 0 && i <= 5);
+            const active = activeStep === i && !candidates.length;
+            const blocked = processState === "ocr-pending" && !extractMeta && i >= 2;
             return (
               <li
                 key={s}
