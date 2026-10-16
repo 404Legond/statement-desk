@@ -7,6 +7,7 @@ import {
   type StoredStatement,
 } from "../storage/db";
 import type { Transaction } from "../types";
+import { parseAmount } from "../spreadsheet/engine";
 import styles from "./ImportPanel.module.css";
 import {
   candidatesFromText,
@@ -547,7 +548,22 @@ export function ImportPanel() {
                 >
                   {r.type === "income" ? "Income" : "Spend"}
                 </button>
-                <span className={styles.r}>{r.amount.toFixed(2)}</span>
+                <input
+                  key={`${r.key}-${r.amount}`}
+                  className={`${styles.descInput} ${styles.r}`}
+                  defaultValue={r.amount.toFixed(2)}
+                  inputMode="decimal"
+                  disabled={processState === "confirmed"}
+                  aria-label={`Amount for ${r.description}`}
+                  onChange={(e) => {
+                    e.currentTarget.setAttribute("aria-invalid", parseAmount(e.currentTarget.value) === null ? "true" : "false");
+                  }}
+                  onBlur={(e) => {
+                    const v = parseAmount(e.currentTarget.value);
+                    if (v === null) { e.currentTarget.value = r.amount.toFixed(2); e.currentTarget.setAttribute("aria-invalid", "false"); return; }
+                    setCandidates((prev) => prev.map((x) => (x.key === r.key ? { ...x, amount: v } : x)));
+                  }}
+                />
                 <span className={r.duplicate ? styles.flagDup : styles.flag}>
                   {r.duplicate ? "Duplicate" : r.confidence === "medium" ? "Check" : "Review"}
                 </span>
