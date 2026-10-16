@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import type { Transaction } from "../src/types";
+import type { Transaction } from "../types";
 import {
   toCsv,
   toJsonBackup,
   toPdfSummary,
   toQuickBooksCsv,
   toXlsx,
-} from "../src/export/formats";
+} from "../export/formats";
 
 const sample: Transaction[] = [
   {
