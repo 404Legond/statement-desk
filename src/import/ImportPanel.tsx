@@ -188,7 +188,13 @@ export function ImportPanel() {
           tabIndex={0}
           aria-label={file ? `Selected ${file.name}. Click to choose another.` : "Drop a bank statement here"}
           onClick={() => input.current?.click()}
-          onKeyDown={(e) => e.key === "Enter" && input.current?.click()}
+          onKeyDown={(e) => {
+            if (e.target !== e.currentTarget) return;
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              input.current?.click();
+            }
+          }}
           onDragOver={(e) => {
             e.preventDefault();
             setDragOver(true);
@@ -200,27 +206,55 @@ export function ImportPanel() {
             void takeFile(e.dataTransfer.files[0] ?? null);
           }}
         >
-          <div className={styles.dropIcon} aria-hidden>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M12 16V5" />
-              <path d="M8 9l4-4 4 4" />
-              <path d="M4 19h16" />
-            </svg>
-          </div>
-          <p className={styles.dropTitle}>{file ? file.name : "Drop a bank statement here"}</p>
-          <p className={styles.dropSub}>{dropMeta}</p>
-          {file && (
-            <button
-              type="button"
-              className={styles.clearFile}
-              onClick={(e) => {
-                e.stopPropagation();
-                void takeFile(null);
-                if (input.current) input.current.value = "";
-              }}
-            >
-              Clear file
-            </button>
+          {file ? (
+            <div className={styles.fileCard}>
+              <span className={styles.fileBadge} aria-hidden>{mimeLabel(file)}</span>
+              <div className={styles.fileInfo}>
+                <p className={styles.dropTitle} title={file.name}>{file.name}</p>
+                <p className={styles.dropSub}>
+                  {formatBytes(file.size)} · {keep ? "Stored on this device" : "Held in memory only"}
+                </p>
+              </div>
+              <span className={styles.fileReady}>
+                {processState === "ocr-pending" ? "Awaiting extraction" : "Ready to process"}
+              </span>
+              <button
+                type="button"
+                className={styles.fileAction}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  input.current?.click();
+                }}
+              >
+                Replace
+              </button>
+              <button
+                type="button"
+                className={styles.fileRemove}
+                aria-label={`Remove ${file.name}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void takeFile(null);
+                  if (input.current) input.current.value = "";
+                }}
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+                  <path d="M6 6l12 12M18 6L6 18" />
+                </svg>
+              </button>
+            </div>
+          ) : (
+            <>
+              <div className={styles.dropIcon} aria-hidden>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M12 16V5" />
+                  <path d="M8 9l4-4 4 4" />
+                  <path d="M4 19h16" />
+                </svg>
+              </div>
+              <p className={styles.dropTitle}>Drop a bank statement here</p>
+              <p className={styles.dropSub}>{dropMeta}</p>
+            </>
           )}
           <input
             ref={input}
