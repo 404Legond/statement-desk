@@ -1,4 +1,4 @@
-import type { Category } from "../types";
+import type { Category, Rule } from "../types";
 
 export const DEFAULT_CATEGORIES: Category[] = [
   { id: "paycheck", name: "Paycheck", kind: "income" },
@@ -14,4 +14,13 @@ export const DEFAULT_CATEGORIES: Category[] = [
   { id: "entertainment", name: "Entertainment", kind: "expenditure" },
   { id: "fees", name: "Fees", kind: "expenditure" },
   { id: "transfers", name: "Transfers", kind: "either" },
+];
+
+/** Optional starter rule templates. Never auto-inserted — the user adds each with one click. */
+export const STARTER_RULE_TEMPLATES: Omit<Rule, "id">[] = [
+  { pattern: "netflix", matchField: "any", category: "subscriptions", enabled: true },
+  { pattern: "spotify", matchField: "any", category: "subscriptions", enabled: true },
+  { pattern: "uber*", matchField: "description", category: "transportation", enabled: true },
+  { pattern: "payroll", matchField: "description", category: "paycheck", enabled: true },
+  { pattern: "*monthly*fee*", matchField: "description", category: "fees", enabled: true },
 ];

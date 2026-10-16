@@ -8,6 +8,8 @@ export type Transaction = {
   type: TransactionType;
   category: string;
   account?: string;
+  /** Optional cleaned payee/merchant name; falls back to description for matching. */
+  merchant?: string;
   needsReview: boolean;
   sourceStatementId?: string;
   /** True for sample rows seeded on first run. */
@@ -23,11 +25,21 @@ export type Category = {
   kind: TransactionType | "either";
 };
 
-export type CategorizationRule = {
+export type RuleMatchField = "description" | "merchant" | "any";
+
+/** Local categorization rule. `pattern` is a case-insensitive contains-match,
+ * or a simple glob when it has `*` / `?` (e.g. "NETFLIX*", "UBER *TRIP"). */
+export type Rule = {
   id: string;
-  match: string; // substring match on description (case-insensitive)
-  categoryId: string;
+  pattern: string;
+  matchField: RuleMatchField;
+  /** Category id (see Category.id). */
+  category: string;
+  enabled: boolean;
 };
+
+/** @deprecated alias kept for older imports. */
+export type CategorizationRule = Rule;
 
 export type AppMeta = {
   schemaVersion: number;
