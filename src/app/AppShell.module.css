@@ -174,8 +174,8 @@
   justify-content: flex-start;
   gap: 12px;
   width: 100%;
-  height: 42px;
-  min-height: 42px;
+  height: 40px;
+  min-height: 40px;
   padding: 0 12px;
   border: 0;
   border-radius: 8px;
@@ -196,7 +196,7 @@
   cursor: default;
 }
 
-/* Soft active — full-row wash + 3px accent inside padding (never clips) */
+/* Soft active — full-row wash + 3px accent flush inside radius (never clips) */
 .navItemActive,
 .navItemActive:hover:not(:disabled) {
   background: #e8f1fb;
@@ -207,43 +207,44 @@
   content: "";
   position: absolute;
   left: 0;
-  top: 8px;
-  bottom: 8px;
+  top: 0;
+  bottom: 0;
   width: 3px;
-  border-radius: 0 2px 2px 0;
+  border-radius: 8px 0 0 8px;
   background: var(--sd-link);
   pointer-events: none;
 }
 
-/* Create — prominent green outline CTA at top */
+/* Create — soft-filled green CTA (not a dock +) */
 .createWrap {
   position: relative;
-  margin-bottom: 6px;
+  margin-bottom: 8px;
 }
 .navCreate {
   height: 44px;
   min-height: 44px;
   margin-bottom: 0;
-  border: 1.5px solid var(--sd-accent);
-  background: var(--sd-surface);
+  border: 1px solid var(--sd-accent);
+  background: var(--sd-accent-soft);
   color: var(--sd-accent-dark);
   font-weight: 600;
   gap: 10px;
+  box-shadow: none;
 }
 .navCreate:hover:not(:disabled) {
-  background: var(--sd-accent-soft);
+  background: #dcefd8;
   border-color: var(--sd-accent-hover);
   color: var(--sd-accent-dark);
 }
 .navCreate .navIcon {
-  color: var(--sd-accent);
-  width: 24px;
-  height: 24px;
+  color: var(--sd-accent-dark);
+  width: 22px;
+  height: 22px;
   flex-shrink: 0;
 }
 .navCreate .navIcon svg {
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
 }
 .navCreate .navLabel {
   font-weight: 600;
@@ -252,14 +253,15 @@
 }
 .navCreate.navItemActive,
 .navCreate.navItemActive:hover:not(:disabled) {
-  background: var(--sd-accent-soft);
+  background: #dcefd8;
   color: var(--sd-accent-dark);
-  border-color: var(--sd-accent);
+  border-color: var(--sd-accent-hover);
 }
 .navCreate.navItemActive::before {
   background: var(--sd-accent);
-  top: 10px;
-  bottom: 10px;
+  border-radius: 8px 0 0 8px;
+  top: 0;
+  bottom: 0;
 }
 
 .navIcon {
@@ -292,27 +294,28 @@
 }
 
 .pinnedLabel {
-  margin: 18px 12px 8px;
+  margin: 20px 12px 6px;
   padding: 0 12px;
   font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--sd-ink-muted);
   text-align: left;
+  line-height: 1.2;
 }
 
 .pinDot {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   color: #fff;
   flex-shrink: 0;
 }
-.pinDot svg { width: 13px; height: 13px; }
+.pinDot svg { width: 13px; height: 13px; stroke-width: 2; }
 .tone_green { background: var(--sd-icon-green); }
 .tone_teal { background: var(--sd-icon-teal); }
 .tone_navy { background: var(--sd-icon-navy); }
@@ -336,7 +339,7 @@
 
 .sidebarFoot {
   margin-top: auto;
-  padding: 12px 16px 4px;
+  padding: 14px 24px 8px;
   border-top: 1px solid var(--sd-border);
   display: flex;
   flex-direction: column;
@@ -345,10 +348,13 @@
 .privacyHint {
   margin: 0;
   font-size: 11px;
-  line-height: 1.4;
+  line-height: 1.35;
   color: var(--sd-ink-muted);
   text-align: left;
   letter-spacing: 0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* ── Main content ────────────────────────────────────── */

@@ -178,6 +178,7 @@ export function AppShell({
                     aria-haspopup="menu"
                     aria-expanded={createOpen}
                     title="Create"
+                    aria-label="Create"
                     onClick={() => setCreateOpen((o) => !o)}
                   >
                     <span className={styles.navIcon} aria-hidden><Icon name="plus" /></span>
@@ -239,7 +240,7 @@ export function AppShell({
               </span>
               <span className={styles.navLabel}>{item.label}</span>
               {item.id === "ledger" && reviewCount > 0 ? (
-                <span className={styles.navBadge} aria-label={`${reviewCount} need review`}>
+                <span className={styles.navBadge} aria-label={`${reviewCount} needs review`}>
                   {reviewCount > 99 ? "99+" : reviewCount}
                 </span>
               ) : null}
