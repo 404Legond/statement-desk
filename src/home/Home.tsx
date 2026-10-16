@@ -1,6 +1,7 @@
 import { useMemo, type ReactNode } from "react";
 import type { Transaction, TransactionType } from "../types";
 import { formatMoney } from "../spreadsheet/format";
+import { hasRealTransactions, isRealTransaction } from "../storage/realData";
 import type { NavId } from "../app/AppShell";
 import styles from "./Home.module.css";
 
@@ -64,19 +65,22 @@ function TileIcon({ kind }: { kind: string }) {
 }
 
 export function Home({ transactions, onNavigate, onAdd }: Props) {
+  const real = useMemo(() => transactions.filter(isRealTransaction), [transactions]);
+  const isEmpty = !hasRealTransactions(transactions);
+
   const stats = useMemo(() => {
-    const income = transactions.filter((t) => t.type === "income").reduce((s, t) => s + t.amount, 0);
-    const spend = transactions.filter((t) => t.type === "expenditure").reduce((s, t) => s + t.amount, 0);
-    const review = transactions.filter((t) => t.needsReview);
+    const income = real.filter((t) => t.type === "income").reduce((s, t) => s + t.amount, 0);
+    const spend = real.filter((t) => t.type === "expenditure").reduce((s, t) => s + t.amount, 0);
+    const review = real.filter((t) => t.needsReview);
     const reviewAmt = review.reduce((s, t) => s + t.amount, 0);
     const net = income - spend;
 
-    const sorted = [...transactions].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+    const sorted = [...real].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
     const recent = sorted.slice(0, 6);
     const reviewQueue = sorted.filter((t) => t.needsReview).slice(0, 5);
 
     const byMonth = new Map<string, { income: number; spend: number }>();
-    for (const t of transactions) {
+    for (const t of real) {
       const m = (t.date || "").slice(0, 7);
       if (!m) continue;
       const cur = byMonth.get(m) ?? { income: 0, spend: 0 };
@@ -97,7 +101,7 @@ export function Home({ transactions, onNavigate, onAdd }: Props) {
     const monthMax = Math.max(1, ...months.flatMap((m) => [m.income, m.spend]));
 
     const byCat = new Map<string, number>();
-    for (const t of transactions) {
+    for (const t of real) {
       if (t.type !== "expenditure") continue;
       const c = t.category || "Uncategorized";
       byCat.set(c, (byCat.get(c) ?? 0) + t.amount);
@@ -107,7 +111,7 @@ export function Home({ transactions, onNavigate, onAdd }: Props) {
     const catMax = Math.max(1, ...topCats.map((c) => c.amount));
 
     const byAcct = new Map<string, number>();
-    for (const t of transactions) {
+    for (const t of real) {
       const key = t.account || "Unassigned";
       const signed = t.type === "income" ? t.amount : -t.amount;
       byAcct.set(key, (byAcct.get(key) ?? 0) + signed);
@@ -116,7 +120,7 @@ export function Home({ transactions, onNavigate, onAdd }: Props) {
       .map(([name, balance]) => ({
         name,
         balance,
-        reviewed: !transactions.some((t) => (t.account || "Unassigned") === name && t.needsReview),
+        reviewed: !real.some((t) => (t.account || "Unassigned") === name && t.needsReview),
       }))
       .sort((a, b) => a.name.localeCompare(b.name));
 
@@ -124,7 +128,7 @@ export function Home({ transactions, onNavigate, onAdd }: Props) {
       recent, reviewQueue, months, monthMax, topCats, catMax, income, spend, net,
       reviewCount: review.length, reviewAmt, accounts,
     };
-  }, [transactions]);
+  }, [real]);
 
   const carousel = [
     { id: "ledger" as const, label: "Ledger", tone: "green", icon: "ledger" },
@@ -135,7 +139,7 @@ export function Home({ transactions, onNavigate, onAdd }: Props) {
     { id: "ledger" as const, label: "Net cash flow", tone: "rose", icon: "cashflow" },
   ];
 
-  if (transactions.length === 0) {
+  if (isEmpty) {
     return (
       <div className={styles.home}>
         <header className={styles.hero}>
