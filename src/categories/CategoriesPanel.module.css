@@ -3,19 +3,22 @@
   background: var(--sd-surface);
   border: 1px solid var(--sd-border);
   border-radius: var(--sd-radius);
-  box-shadow: var(--sd-shadow);
+  box-shadow: var(--sd-shadow-card);
   padding: var(--sd-space-5);
 }
 
 .panel h2 {
   margin: 0 0 var(--sd-space-2);
-  font-size: var(--sd-text-lg);
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--sd-navy);
 }
 
 .panel p {
   margin: 0 0 var(--sd-space-4);
   color: var(--sd-ink-secondary);
-  font-size: var(--sd-text-sm);
+  font-size: 14px;
+  line-height: 1.45;
 }
 
 .list {
@@ -28,11 +31,11 @@
 }
 
 .chip {
-  font-size: var(--sd-text-xs);
-  padding: var(--sd-space-1) var(--sd-space-3);
-  border-radius: 999px;
+  font-size: 13px;
+  padding: 6px 14px;
+  border-radius: var(--sd-radius-pill);
   background: var(--sd-accent-soft);
-  color: var(--sd-accent);
-  border: 1px solid transparent;
+  color: var(--sd-accent-dark);
+  border: 1px solid #c5e8bc;
   font-weight: 500;
 }

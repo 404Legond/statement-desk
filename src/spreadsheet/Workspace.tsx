@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { Transaction, TransactionType } from "../types";
 import { DEFAULT_CATEGORIES } from "../categories/defaults";
 import { SpreadsheetColumn, type SortKey } from "./SpreadsheetColumn";
@@ -12,14 +12,20 @@ type Props = {
   onDelete: (ids: string[]) => void;
   onMove: (ids: string[]) => void;
   onClearDemo: () => void;
+  /** Optional query from the shell search bar. */
+  globalQuery?: string;
 };
 
-export function Workspace({ transactions, onAdd, onUpdate, onDelete, onMove, onClearDemo }: Props) {
-  const [query, setQuery] = useState("");
+export function Workspace({ transactions, onAdd, onUpdate, onDelete, onMove, onClearDemo, globalQuery = "" }: Props) {
+  const [query, setQuery] = useState(globalQuery);
   const [category, setCategory] = useState("");
   const [account, setAccount] = useState("");
   const [reviewOnly, setReviewOnly] = useState(false);
   const [sort, setSort] = useState<SortKey>("date-desc");
+
+  useEffect(() => {
+    setQuery(globalQuery);
+  }, [globalQuery]);
 
   const accounts = useMemo(
     () => [...new Set(transactions.map((t) => t.account).filter(Boolean))] as string[],
@@ -34,7 +40,7 @@ export function Workspace({ transactions, onAdd, onUpdate, onDelete, onMove, onC
     const q = query.trim().toLowerCase();
     return transactions.filter(
       (t) =>
-        (!q || t.description.toLowerCase().includes(q) || t.amount.toFixed(2).includes(q)) &&
+        (!q || t.description.toLowerCase().includes(q) || t.amount.toFixed(2).includes(q) || (t.category || "").toLowerCase().includes(q)) &&
         (!category || t.category === category) &&
         (!account || t.account === account) &&
         (!reviewOnly || t.needsReview),
@@ -63,8 +69,8 @@ export function Workspace({ transactions, onAdd, onUpdate, onDelete, onMove, onC
       <div className={styles.toolbar}>
         <div className={styles.search}>
           <span aria-hidden>⌕</span>
-          <input type="search" placeholder="Search descriptions, merchants, amounts" value={query}
-            onChange={(e) => setQuery(e.target.value)} aria-label="Search transactions" />
+          <input type="search" placeholder="Filter this ledger…" value={query}
+            onChange={(e) => setQuery(e.target.value)} aria-label="Filter transactions" />
         </div>
         <select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Category filter">
           <option value="">All categories</option>

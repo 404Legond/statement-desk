@@ -15,7 +15,7 @@ body,
 
 body {
   font-family: var(--sd-font);
-  font-size: var(--sd-text-sm);
+  font-size: var(--sd-text-md);
   color: var(--sd-ink);
   background: var(--sd-bg);
   -webkit-font-smoothing: antialiased;
@@ -33,10 +33,17 @@ button {
 }
 
 a {
-  color: var(--sd-accent);
+  color: var(--sd-link);
 }
 
 :focus-visible {
-  outline: 2px solid var(--sd-accent);
+  outline: 2px solid var(--sd-link);
   outline-offset: 2px;
+}
+
+.sd-page-pad {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px 24px 32px;
 }

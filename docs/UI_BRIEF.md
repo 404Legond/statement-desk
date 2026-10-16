@@ -1,66 +1,57 @@
-# UI brief — Statement Desk (close classic QuickBooks Online recreation)
+# UI brief — Statement Desk (modern Intuit Platform / current QBO)
 
-> **Owner direction (2026-10-15): "just recreate QuickBooks."** This supersedes the earlier
-> "inspired by, not a copy" / restrained-teal guidance below. Match classic QBO chrome and density:
-> QB green `#2CA01C` (hover `#248A18`, active nav `#108000`), light nav with green selection bar,
-> green header strip, dense bank-register tables, amber "For review" rows, reconcile-style totals strip.
-> **Never** use Intuit/QuickBooks logos, wordmarks, or the "QuickBooks" name as our brand —
-> brand stays "Statement Desk" / "SD". Product rules unchanged: local-only, no login/cloud,
-> Income | Expenditures ledger, Import / Categories / Export. No purple, gradients, emoji chrome.
+> **Owner direction (2026-10-15 evening): match CURRENT QuickBooks Online.** The classic
+> green-left-bar / dense-register recreation was rejected as dated “YouTube slop.” Visual
+> target is the modern Intuit Platform dashboard (Flourish Bakeries–style): white shell,
+> slim icon+label sidebar, large centered search, time-based greeting Home with app
+> carousel pills, soft rounded feed cards, and create-action pills.
+>
+> **Never** use Intuit/QuickBooks logos, wordmarks, or “QuickBooks” as product branding —
+> brand stays **Statement Desk** / **SD**. “QuickBooks-compatible CSV” as an export *format
+> label* is fine. Product rules unchanged: fully private local-only, no login/cloud/analytics,
+> Income | Expenditures ledger, Import / Categories / Export, sample demo + Saved + needs-review.
 
+## Shell (must match modern QBO)
 
-Goal: look like a real product team shipped a finance tool. Avoid generic “AI SaaS” (purple gradients, oversized rounded cards, decorative blobs, Inter-everywhere, random illustration).
+1. **Top bar** — solid white, thin bottom border. Left: SD mark + workspace name dropdown
+   (“Personal workspace”). Center: large pill search. Right: Saved indicator, settings/help
+   placeholders, user initial avatar.
+2. **Left sidebar** — ~72px, white, icon stacked above short label: Create (+), Bookmarks,
+   Home, Feed; **Pinned**: Ledger, Import, Categories, Export. Soft gray active background
+   (not a thick green inset bar). Bottom: Customize + “Private · local only”.
+3. **Page canvas** — `#f5f6f8`, generous whitespace, ~12px card radius, thin borders,
+   soft card shadows. Accents: deep navy, forest green, teal, link blue — sparingly.
 
-## What QuickBooks Online does well (patterns to learn)
+## Home (default route)
 
-1. **Left sidebar as primary wayfinding**
-   - Persistent, narrow, scannable labels (not icon-only).
-   - Hub-and-spoke: few top-level areas, then task pages inside (they cut a long flat list ~50%).
-   - Pins / bookmarks for frequent destinations; “+ Create” for the primary action.
-   - Global search for amounts, merchants, transactions.
+- Time-based greeting (“Good morning/afternoon/evening!”).
+- Horizontal **app carousel** of rounded pills with colorful flat icon circles → Ledger,
+  Import, Categories, Export, Needs review, Net cash flow.
+- **Activity feed** — 2–3 soft white cards: Needs review (count + $), Net cash flow, Import CTA.
+- **Create actions** — outlined pills: Import statement, Add income, Add expense, Export.
+- **Glance** — cash-flow summary card + right-rail **Accounts** list from sample/local data
+  (Reviewed / Needs review).
 
-2. **Workspace hierarchy**
-   - Shell (sidebar + top bar) stays put; content pane changes.
-   - Top bar carries page title + primary actions (Import, Export), not navigation.
-   - Dense data first: tables/ledgers get most of the pixels; chrome is quiet.
+## Content pages
 
-3. **Home / attention patterns**
-   - “Needs attention” style queues for uncertain OCR rows — we use “Needs review”.
-   - Cards/widgets are optional; ledger is the hero, not a dashboard of fluff.
+Ledger, Import, Categories, Export keep full functionality inside this shell: white cards,
+pill filters, denser-but-airier tables, amber needs-review rows. Totals strip stays; no
+thick green header strip from the classic pass.
 
-4. **Visual language (approximate, not Intuit branding)**
-   - Cool gray canvas, white panels, thin 1px borders, soft elevation (not thick shadows).
-   - One quiet brand accent for primary buttons and active nav (ours: restrained teal).
-   - Semantic greens/reds for income/expense — muted, not neon.
-   - Compact type (≈13–15px body), tabular numbers for money columns.
-   - Small corner radius (4–6px). No glassmorphism.
+## Hard bans
 
-## Statement Desk mapping
+- Purple gradients, stock illustrations, emoji chrome, empty decorative heroes.
+- Generic “AI SaaS” blobs / Inter-only marketing look.
+- Classic thick green left-nav selection bars / green header strips as the primary chrome.
+- Intuit trademarks as our brand.
 
-| QB idea | Our version |
+## Mapping
+
+| Modern QBO idea | Statement Desk |
 |---|---|
-| Apps hubs | Ledger · Import · Categories · Export |
-| + Create | Import statement (primary) |
-| Bank feed / review | Import review screen before commit |
-| Needs Attention | Needs review filter + badge on uncertain rows |
-| Reports | Export PDF summary / CSV |
-| Global search | Search descriptions & merchants in ledger |
-
-## Hard “not AI-generated” rules
-
-- No purple/indigo default theme, no gradient hero, no stock illustration, no emoji in chrome.
-- Prefer IBM Plex / system UI already in tokens; keep weights 400–600 only.
-- Prefer real spreadsheet density over large empty cards.
-- States: empty, loading, error, low-confidence — designed deliberately, not spinners alone.
-- Keyboard focus rings visible and consistent.
-- Motion: only subtle “Saved” pulse; no page transitions for their own sake.
-
-## First polish pass (UI role)
-
-1. Tighten AppShell: active nav bar, hover, focus, collapse on narrow widths.
-2. Top bar: page title left; Saved · Export · Import right.
-3. Ledger: two equal columns with sticky headers, zebra optional, money right-aligned mono.
-4. Bottom summary strip: Income · Expenditures · Net — always visible.
-5. Import review: statement preview (if kept) beside editable draft rows.
-
-Do not copy Intuit logos, green brand, or exact iconography.
+| Dashboard Home | Home (default) |
+| App carousel hubs | Ledger · Import · Categories · Export · Needs review · Net cash flow |
+| + Create | Opens Import (primary) |
+| Business feed | Needs review · Net cash flow · Import CTA |
+| Bank accounts rail | Accounts from local/demo transactions |
+| Needs Attention | Needs review filter + amber rows + badge |

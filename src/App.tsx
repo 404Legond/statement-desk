@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { AppShell, type NavId } from "./app/AppShell";
 import { CategoriesPanel } from "./categories/CategoriesPanel";
 import { ExportPanel } from "./export/ExportPanel";
+import { Home } from "./home/Home";
 import { ImportPanel } from "./import/ImportPanel";
 import { Workspace } from "./spreadsheet/Workspace";
 import { buildDemoTransactions } from "./seed/demo";
@@ -30,11 +31,12 @@ function formatSaved(iso: string | null): string {
 }
 
 export default function App() {
-  const [nav, setNav] = useState<NavId>("ledger");
+  const [nav, setNav] = useState<NavId>("home");
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
   const [savedRecently, setSavedRecently] = useState(false);
   const [ready, setReady] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -47,7 +49,6 @@ export default function App() {
       ]);
       if (!cancelled) {
         setTransactions(rows);
-        // Seed writes (or any rows already persisted) count as a successful save.
         const saved = stored ?? (seeded || rows.length > 0 ? new Date().toISOString() : null);
         setLastSavedAt(saved);
         setReady(true);
@@ -108,6 +109,8 @@ export default function App() {
     pulseSaved(await clearDemoTransactions());
   }, [applyLocal, pulseSaved]);
 
+  const goImport = () => setNav("import");
+
   return (
     <AppShell
       active={nav}
@@ -116,9 +119,18 @@ export default function App() {
       savedRecently={savedRecently}
       savedOk={ready && !!lastSavedAt}
       reviewCount={transactions.filter((t) => t.needsReview).length}
-      onImportClick={() => setNav("import")}
-      onExportClick={() => setNav("export")}
+      onImportClick={goImport}
+      searchQuery={searchQuery}
+      onSearchChange={setSearchQuery}
     >
+      {nav === "home" && (
+        <Home
+          transactions={transactions}
+          onNavigate={setNav}
+          onAdd={handleAdd}
+          onClearDemo={handleClearDemo}
+        />
+      )}
       {nav === "ledger" && (
         <Workspace
           transactions={transactions}
@@ -127,11 +139,16 @@ export default function App() {
           onDelete={handleDelete}
           onMove={handleMove}
           onClearDemo={handleClearDemo}
+          globalQuery={searchQuery}
         />
       )}
       {nav === "import" && <ImportPanel />}
-      {nav === "categories" && <CategoriesPanel />}
-      {nav === "export" && <ExportPanel />}
+      {nav === "categories" && (
+        <div className="sd-page-pad"><CategoriesPanel /></div>
+      )}
+      {nav === "export" && (
+        <div className="sd-page-pad"><ExportPanel /></div>
+      )}
     </AppShell>
   );
 }
