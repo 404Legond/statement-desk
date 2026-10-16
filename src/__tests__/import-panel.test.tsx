@@ -5,6 +5,7 @@ import { ImportPanel } from "../import/ImportPanel";
 
 vi.mock("../storage/db", () => ({
   putStatement: vi.fn(async () => undefined),
+  deleteStatement: vi.fn(async () => undefined),
   updateStatementRetained: vi.fn(async () => undefined),
   upsertTransactions: vi.fn(async () => "ok"),
   listTransactions: vi.fn(async () => []),
@@ -27,7 +28,11 @@ describe("ImportPanel — guided local import", () => {
     render(<ImportPanel />);
     expect(screen.getByText("How import works")).toBeTruthy();
     expect(screen.getByText(/Private on this device/)).toBeTruthy();
-    expect(screen.getByText(/Leaves device/i)).toBeTruthy();
+    expect(screen.getAllByText(/Leaves device/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByRole("button", { name: /Choose file/i })).toBeTruthy();
+    expect(screen.getByLabelText(/What you need/i)).toBeTruthy();
+    expect(screen.getByText(/pdf\.js reads text on this device/i)).toBeTruthy();
+    expect(screen.getByText(/Only kept rows reach the ledger/i)).toBeTruthy();
     const btn = screen.getByRole("button", { name: /Process statement/i }) as HTMLButtonElement;
     expect(btn.disabled).toBe(true);
     expect(document.body.textContent).not.toMatch(/\$\d/);

@@ -431,7 +431,7 @@ export function ImportPanel() {
               </button>
             </div>
           ) : (
-            <>
+            <div className={styles.dropEmpty}>
               <div className={styles.dropIcon} aria-hidden>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M12 16V5" />
@@ -439,15 +439,27 @@ export function ImportPanel() {
                   <path d="M4 19h16" />
                 </svg>
               </div>
-              <p className={styles.dropTitle}>Drop a bank statement here</p>
-              <p className={styles.dropSub}>{dropMeta}</p>
-              <div className={styles.formatPills} aria-hidden>
-                <span>PDF</span>
-                <span>JPG</span>
-                <span>PNG</span>
-                <span>Local only</span>
+              <div className={styles.dropCopy}>
+                <p className={styles.dropTitle}>Drop a bank statement here</p>
+                <p className={styles.dropSub}>{dropMeta}</p>
+                <div className={styles.formatPills} aria-hidden>
+                  <span>PDF</span>
+                  <span>JPG</span>
+                  <span>PNG</span>
+                  <span>Local only</span>
+                </div>
               </div>
-            </>
+              <button
+                type="button"
+                className={styles.dropBrowse}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  input.current?.click();
+                }}
+              >
+                Choose file
+              </button>
+            </div>
           )}
           <input
             ref={input}
@@ -555,14 +567,16 @@ export function ImportPanel() {
               </div>
             </div>
           ) : null}
-          <div className={styles.cols}>
-            <span>Keep</span>
-            <span>Date</span>
-            <span>Description</span>
-            <span>Type</span>
-            <span className={styles.r}>Amount</span>
-            <span>Flag</span>
-          </div>
+          {candidates.length > 0 ? (
+            <div className={styles.cols}>
+              <span>Keep</span>
+              <span>Date</span>
+              <span>Description</span>
+              <span>Type</span>
+              <span className={styles.r}>Amount</span>
+              <span>Flag</span>
+            </div>
+          ) : null}
           {candidates.length > 0 ? (
             visible.map((r) => (
               <div key={r.key} className={styles.dataRow} data-dup={r.duplicate ? "true" : undefined}>
@@ -641,27 +655,46 @@ export function ImportPanel() {
             <div className={styles.emptyExtract} role="status">
               {!file ? (
                 <>
-                  <p className={styles.emptyExtractTitle}>How import works</p>
-                  <p className={styles.emptyExtractText}>
-                    Private on this device — select a statement, extract text, review rows, then confirm to the ledger.
-                  </p>
+                  <div className={styles.emptyHead}>
+                    <div>
+                      <p className={styles.emptyExtractTitle}>How import works</p>
+                      <p className={styles.emptyExtractText}>
+                        Private on this device — Select → Extract → Review → Confirm. Nothing leaves this computer.
+                      </p>
+                    </div>
+                    <ul className={styles.needList} aria-label="What you need">
+                      <li>Text PDF preferred</li>
+                      <li>Up to 50 MB</li>
+                      <li>No account</li>
+                    </ul>
+                  </div>
                   <div className={styles.howGrid}>
                     <div className={styles.howCard}>
                       <span className={styles.howNum}>1</span>
                       <strong>Select</strong>
-                      <p>Drop a PDF, JPG, or PNG. Stored in this browser only.</p>
+                      <p>Drop or choose a PDF, JPG, or PNG. Stored in this browser only.</p>
                     </div>
                     <div className={styles.howCard}>
                       <span className={styles.howNum}>2</span>
-                      <strong>Extract & review</strong>
-                      <p>pdf.js reads text locally. Duplicates stay unchecked.</p>
+                      <strong>Extract</strong>
+                      <p>pdf.js reads text on this device. No upload, no cloud OCR.</p>
                     </div>
                     <div className={styles.howCard}>
                       <span className={styles.howNum}>3</span>
+                      <strong>Review</strong>
+                      <p>Edit dates, amounts, and types. Duplicates stay unchecked.</p>
+                    </div>
+                    <div className={styles.howCard}>
+                      <span className={styles.howNum}>4</span>
                       <strong>Confirm</strong>
-                      <p>You choose what reaches the ledger. Nothing is uploaded.</p>
+                      <p>Only kept rows reach the ledger as Needs review.</p>
                     </div>
                   </div>
+                  <ul className={styles.emptyChecklist}>
+                    <li>What: statement bytes + text pdf.js reads locally</li>
+                    <li>Where: this browser’s IndexedDB on your computer</li>
+                    <li>Leaves device: never — no upload, no analytics</li>
+                  </ul>
                 </>
               ) : (
                 <>
