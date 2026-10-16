@@ -9,7 +9,8 @@
   /* Text */
   --sd-ink: #393a3d;
   --sd-ink-secondary: #6b6c72;
-  --sd-ink-muted: #8d9096;
+  --sd-ink-muted: #74777d; /* was #8d9096 (3.2:1); now 4.5:1 on white for AA */
+  --sd-ink-disabled: #a9abb0;
   --sd-ink-inverse: #ffffff;
   --sd-navy: #2c2e2f;
 
@@ -31,6 +32,10 @@
   --sd-warn: #c27700;
   --sd-warn-bg: #fff8e1;
   --sd-danger: #9b2c2c;
+  --sd-danger-bg: #fdecec;
+  --sd-warn-border: #f0c36d;
+  --sd-info: #0077c5;
+  --sd-info-bg: #e6f2fa;
 
   /* Icon accents */
   --sd-icon-green: #2ca01c;
@@ -49,6 +54,13 @@
   --sd-text-lg: 1rem;         /* 16 */
   --sd-text-xl: 1.5rem;       /* 24 */
   --sd-text-2xl: 2rem;        /* 32 */
+  --sd-leading-tight: 1.2;    /* headings */
+  --sd-leading: 1.45;         /* body */
+  --sd-weight-regular: 400;
+  --sd-weight-medium: 500;
+  --sd-weight-semibold: 600;
+  --sd-weight-bold: 700;
+  --sd-tracking-caps: 0.04em; /* uppercase table headers */
 
   /* Layout — 8pt grid only */
   --sd-sidebar-w: 208px;
@@ -81,6 +93,32 @@
   --sd-control-h-lg: 40px;
   --sd-search-h: 40px;
   --sd-row-h: 36px;
+
+  /* Borders */
+  --sd-border-w: 1px;
+  --sd-border-focus: var(--sd-link);
+  --sd-border-invalid: var(--sd-expense);
+
+  /* Elevation (0 flat / 1 card / 2 menu / 3 dialog) */
+  --sd-elev-0: none;
+  --sd-elev-1: var(--sd-shadow-card);
+  --sd-elev-2: var(--sd-shadow-menu);
+  --sd-elev-3: var(--sd-shadow-dialog);
+
+  /* Interaction states */
+  --sd-hover-bg: #f0f2f5;
+  --sd-pressed-bg: #e6e9ee;
+  --sd-selected-bg: #eaf4fb;
+  --sd-selected-border: #9cc9e8;
+  --sd-review-bg: var(--sd-warn-bg);
+  --sd-disabled-opacity: 0.45;
+
+  /* Layers */
+  --sd-z-sticky: 10;
+  --sd-z-nav: 20;
+  --sd-z-menu: 100;
+  --sd-z-dialog: 200;
+  --sd-z-toast: 300;
 
   /* Focus + motion */
   --sd-focus-ring: 0 0 0 2px var(--sd-surface), 0 0 0 4px var(--sd-link);

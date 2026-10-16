@@ -37,6 +37,27 @@ a {
   color: var(--sd-link);
 }
 
+a:hover {
+  color: var(--sd-link-hover);
+}
+
+button:disabled,
+input:disabled,
+select:disabled,
+textarea:disabled {
+  cursor: not-allowed;
+  opacity: var(--sd-disabled-opacity);
+}
+
+[aria-invalid="true"] {
+  border-color: var(--sd-border-invalid) !important;
+}
+
+::selection {
+  background: var(--sd-selected-bg);
+  color: var(--sd-ink);
+}
+
 :focus-visible {
   outline: 2px solid var(--sd-link);
   outline-offset: 2px;
