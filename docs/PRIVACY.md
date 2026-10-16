@@ -12,6 +12,7 @@ Statement Desk is designed so bank data never leaves the user’s machine.
 ## Allowed
 
 - Same-origin static assets served by the local Vite / production build
+- **pdf.js worker** (`pdfjs-dist/build/pdf.worker.min.mjs`): bundled by Vite into the production build and loaded from the app origin via `import.meta.url`. Used only for local PDF text extraction in Import. Do not set `cMapUrl`, `standardFontDataUrl`, or any remote `workerSrc` — no CDN / third-party fetches.
 - **Optional future:** WASM / model weights for on-device OCR, **bundled in this repository** and loaded from the same origin—not downloaded from a third-party API at runtime
 - User-initiated file download (export) via the browser download mechanism (local blob URLs)
 
