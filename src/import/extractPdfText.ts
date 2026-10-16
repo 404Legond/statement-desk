@@ -54,6 +54,8 @@ export type TextCandidate = {
   type: "income" | "expenditure";
   confidence: "low" | "medium";
   keep: boolean;
+  /** True when date+amount+type+description match an existing ledger row. */
+  duplicate?: boolean;
 };
 
 const DATE_RE = /(\d{4}-\d{2}-\d{2})|(\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4})/;
@@ -116,4 +118,32 @@ export function candidatesFromText(fullText: string): TextCandidate[] {
     });
   }
   return out;
+}
+
+export type DupKeyFields = {
+  date: string;
+  description: string;
+  amount: number;
+  type: "income" | "expenditure";
+};
+
+function normDesc(s: string): string {
+  return s.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+function rowKey(r: DupKeyFields): string {
+  return `${r.date}|${r.type}|${r.amount.toFixed(2)}|${normDesc(r.description)}`;
+}
+
+/** Flag candidates that already exist in the ledger; leave duplicates unchecked. */
+export function markDuplicates(
+  candidates: TextCandidate[],
+  existing: DupKeyFields[],
+): TextCandidate[] {
+  const seen = new Set(existing.map(rowKey));
+  return candidates.map((c) => {
+    const dup = seen.has(rowKey(c));
+    if (!dup) return { ...c, duplicate: false };
+    return { ...c, duplicate: true, keep: false, confidence: "low" };
+  });
 }

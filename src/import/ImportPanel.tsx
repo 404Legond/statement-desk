@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import {
+  listTransactions,
   putStatement,
   updateStatementRetained,
   upsertTransactions,
@@ -10,6 +11,7 @@ import styles from "./ImportPanel.module.css";
 import {
   candidatesFromText,
   extractPdfText,
+  markDuplicates,
   type TextCandidate,
 } from "./extractPdfText";
 
@@ -207,15 +209,20 @@ export function ImportPanel() {
       const extracted = await extractPdfText(data);
       setActiveStep(3);
       const found = candidatesFromText(extracted.fullText);
-      setCandidates(found);
+      const existing = await listTransactions();
+      const marked = markDuplicates(found, existing);
+      const dupCount = marked.filter((r) => r.duplicate).length;
+      setCandidates(marked);
       setExtractMeta(
         `${extracted.pageCount} page${extracted.pageCount === 1 ? "" : "s"} · ${extracted.fullText.length.toLocaleString()} characters of text`,
       );
-      setActiveStep(found.length ? 5 : 3);
-      if (found.length) {
+      setActiveStep(marked.length ? 5 : 3);
+      if (marked.length) {
         setProcessState("idle");
         setStatusMsg(
-          `Preview ${found.length} possible row${found.length === 1 ? "" : "s"} from local text. Uncheck anything wrong, then Confirm to ledger — nothing was invented beyond date+amount lines.`,
+          dupCount
+            ? `Preview ${marked.length} row${marked.length === 1 ? "" : "s"} — ${dupCount} possible duplicate${dupCount === 1 ? "" : "s"} left unchecked (same date, amount, type, description as the ledger). Confirm only what you keep.`
+            : `Preview ${marked.length} possible row${marked.length === 1 ? "" : "s"} from local text. Uncheck anything wrong, then Confirm to ledger — nothing was invented beyond date+amount lines.`,
         );
       } else {
         setProcessState("ocr-pending");
@@ -436,7 +443,7 @@ export function ImportPanel() {
           </div>
           {candidates.length > 0 ? (
             candidates.map((r) => (
-              <div key={r.key} className={styles.dataRow}>
+              <div key={r.key} className={styles.dataRow} data-dup={r.duplicate ? "true" : undefined}>
                 <label className={styles.keepCell}>
                   <input
                     type="checkbox"
@@ -483,7 +490,9 @@ export function ImportPanel() {
                   {r.type === "income" ? "Income" : "Spend"}
                 </button>
                 <span className={styles.r}>{r.amount.toFixed(2)}</span>
-                <span className={styles.flag}>{r.confidence === "medium" ? "Check" : "Review"}</span>
+                <span className={r.duplicate ? styles.flagDup : styles.flag}>
+                  {r.duplicate ? "Duplicate" : r.confidence === "medium" ? "Check" : "Review"}
+                </span>
               </div>
             ))
           ) : (
@@ -500,6 +509,11 @@ export function ImportPanel() {
                       : "Process the statement when you’re ready. Extraction stays on this device for review."
                   : "Choose a statement file to get started. Nothing is uploaded."}
               </p>
+              <ul className={styles.emptyChecklist}>
+                <li>Select a PDF (text statements extract best)</li>
+                <li>Review every row — duplicates stay unchecked</li>
+                <li>Confirm only what should reach the ledger</li>
+              </ul>
             </div>
           )}
         </div>

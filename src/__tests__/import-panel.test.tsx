@@ -7,11 +7,13 @@ vi.mock("../storage/db", () => ({
   putStatement: vi.fn(async () => undefined),
   updateStatementRetained: vi.fn(async () => undefined),
   upsertTransactions: vi.fn(async () => "ok"),
+  listTransactions: vi.fn(async () => []),
 }));
 
 vi.mock("../import/extractPdfText", () => ({
   extractPdfText: vi.fn(async () => ({ pageCount: 1, fullText: "" })),
   candidatesFromText: vi.fn(() => []),
+  markDuplicates: vi.fn((rows: unknown[]) => rows),
 }));
 
 afterEach(cleanup);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { candidatesFromText } from "./extractPdfText";
+import { candidatesFromText, markDuplicates, type TextCandidate } from "./extractPdfText";
 
 describe("candidatesFromText", () => {
   it("finds date + amount lines without inventing extras", () => {
@@ -21,5 +21,28 @@ describe("candidatesFromText", () => {
 
   it("returns empty when no date+amount pairs", () => {
     expect(candidatesFromText("hello world\nno money here")).toEqual([]);
+  });
+});
+
+describe("markDuplicates", () => {
+  const base: TextCandidate = {
+    key: "pdf-1",
+    date: "2025-01-15",
+    description: "GROCERY MART",
+    amount: 45.67,
+    type: "expenditure",
+    confidence: "medium",
+    keep: true,
+  };
+
+  it("unchecks and flags candidates that match existing ledger rows", () => {
+    const out = markDuplicates(
+      [base, { ...base, key: "pdf-2", description: "NEW CAFE", amount: 12 }],
+      [{ date: "2025-01-15", description: "grocery mart", amount: 45.67, type: "expenditure" }],
+    );
+    expect(out[0].duplicate).toBe(true);
+    expect(out[0].keep).toBe(false);
+    expect(out[1].duplicate).toBe(false);
+    expect(out[1].keep).toBe(true);
   });
 });
