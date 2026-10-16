@@ -3,6 +3,7 @@ import type { Transaction, TransactionType } from "../types";
 import { DEFAULT_CATEGORIES } from "../categories/defaults";
 import { SpreadsheetColumn, type SortKey } from "./SpreadsheetColumn";
 import { formatMoney } from "./format";
+import { totals } from "./engine";
 import styles from "./Workspace.module.css";
 
 type Props = {
@@ -52,8 +53,7 @@ export function Workspace({ transactions, onAdd, onUpdate, onDelete, onMove, onI
 
   const income = visible.filter((t) => t.type === "income");
   const spend = visible.filter((t) => t.type === "expenditure");
-  const allIncome = transactions.filter((t) => t.type === "income").reduce((s, t) => s + t.amount, 0);
-  const allSpend = transactions.filter((t) => t.type === "expenditure").reduce((s, t) => s + t.amount, 0);
+  const { income: allIncome, expenditure: allSpend } = totals(transactions);
   const net = allIncome - allSpend;
   const reviewCount = transactions.filter((t) => t.needsReview).length;
   const filtered = visible.length !== transactions.length;

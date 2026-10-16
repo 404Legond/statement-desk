@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { Transaction, TransactionType } from "../types";
 import { formatAmount, formatDate, formatMoney } from "./format";
+import { isValidDate, parseAmount, totals } from "./engine";
 import styles from "./SpreadsheetColumn.module.css";
 
 export type SortKey = "date-desc" | "date-asc" | "amount-desc" | "amount-asc";
@@ -34,7 +35,8 @@ export function SpreadsheetColumn({ type, rows, sort, categories, onAdd, onUpdat
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<{ id: string; field: Field } | null>(null);
   const [draft, setDraft] = useState("");
-  const total = rows.reduce((s, t) => s + t.amount, 0);
+  const { income: incTotal, expenditure: expTotal } = totals(rows);
+  const total = isIncome ? incTotal : expTotal;
   const sel = [...selected].filter((id) => rows.some((r) => r.id === id));
 
   const toggle = (id: string) =>
@@ -60,8 +62,10 @@ export function SpreadsheetColumn({ type, rows, sort, categories, onAdd, onUpdat
     if (row) {
       const next: Transaction = { ...row, updatedAt: new Date().toISOString() };
       if (editing.field === "amount") {
-        const v = Math.abs(parseFloat(draft.replace(/[$,]/g, "")));
-        if (!Number.isNaN(v)) next.amount = v;
+        const v = parseAmount(draft);
+        if (v !== null) next.amount = v;
+      } else if (editing.field === "date") {
+        if (isValidDate(draft.trim())) next.date = draft.trim();
       } else next[editing.field] = draft.trim();
       if (editing.field === "category" && draft.trim() && draft.trim() !== "Needs review") next.needsReview = false;
       if (JSON.stringify(next) !== JSON.stringify({ ...row, updatedAt: next.updatedAt })) onUpdate(next);
