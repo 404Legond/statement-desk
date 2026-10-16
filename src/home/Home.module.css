@@ -1,27 +1,27 @@
 .home {
   flex: 1;
   min-height: 0;
-  padding: 16px var(--sd-content-pad) 28px;
+  padding: var(--sd-space-4) var(--sd-content-pad) var(--sd-space-6);
   max-width: var(--sd-content-max);
   margin: 0 auto;
   width: 100%;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--sd-section-gap);
 }
 
 /* Empty Home: claim the full main viewport — no barren gray below */
 .homeEmpty {
   min-height: 100%;
-  gap: 14px;
-  padding-bottom: 20px;
+  gap: var(--sd-space-4);
+  padding-bottom: var(--sd-space-5);
 }
 
 /* ── Hero: left-aligned like modern QBO ─────────────── */
 .hero {
   margin: 0;
-  padding: 4px 0 0;
+  padding: var(--sd-space-2) 0 0;
 }
 .greeting {
   margin: 0;
@@ -105,12 +105,11 @@
   font-weight: 600;
   color: var(--sd-navy);
 }
-.sparkle { color: var(--sd-link); display: inline-flex; }
 
 .feedRow {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
+  gap: var(--sd-space-4);
 }
 @media (max-width: 960px) {
   .feedRow { grid-template-columns: 1fr; }
@@ -175,8 +174,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  margin: -8px 0 0;
+  gap: var(--sd-space-2);
+  margin: 0;
 }
 .actionPill {
   height: 32px;
@@ -207,7 +206,7 @@
 .glance {
   display: grid;
   grid-template-columns: minmax(0, 1.55fr) minmax(300px, 1fr);
-  gap: 16px;
+  gap: var(--sd-space-4);
   align-items: stretch;
 }
 @media (max-width: 900px) {
@@ -370,7 +369,7 @@
 .insights {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
+  gap: var(--sd-space-4);
 }
 @media (max-width: 1000px) { .insights { grid-template-columns: 1fr; } }
 

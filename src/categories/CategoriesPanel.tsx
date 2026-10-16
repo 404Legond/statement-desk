@@ -189,10 +189,11 @@ export function CategoriesPanel({ onSaved }: Props) {
   return (
     <div className={s.page}>
       <header className={s.header}>
-        <div>
-          <h2>Categories & rules</h2>
-          <p>Suggest-only matching — rules never overwrite a category you already set.</p>
-        </div>
+        <p className={s.muted}>
+          {ready
+            ? `${cats.length} categories · ${enabledCount} active rules · ${uncategorized} uncategorized`
+            : "Loading…"}
+        </p>
         <button
           type="button"
           className={styles.primary}

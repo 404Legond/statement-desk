@@ -269,12 +269,7 @@ export function Home({ transactions, onNavigate, onAdd }: Props) {
       {/* Activity feed */}
       <section className={styles.section}>
         <div className={styles.sectionHead}>
-          <h2 className={styles.sectionTitle}>
-            <span className={styles.sparkle} aria-hidden>
-              <svg width={14} height={14} viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l1.5 6.5L20 10l-6.5 1.5L12 18l-1.5-6.5L4 10l6.5-1.5L12 2z" /></svg>
-            </span>
-            Activity feed
-          </h2>
+          <h2 className={styles.sectionTitle}>Activity feed</h2>
         </div>
         <div className={styles.feedRow}>
           <article className={styles.feedCard}>
@@ -330,6 +325,14 @@ export function Home({ transactions, onNavigate, onAdd }: Props) {
         </div>
       </section>
 
+
+      {/* Quiet create row — secondary to hubs / feed */}
+      <div className={styles.actions} aria-label="Create">
+        <button type="button" className={styles.actionPill} onClick={() => onNavigate("import")}>Import statement</button>
+        <button type="button" className={styles.actionPill} onClick={() => onAdd("income")}>Add income</button>
+        <button type="button" className={styles.actionPill} onClick={() => onAdd("expenditure")}>Add expense</button>
+        <button type="button" className={styles.actionPill} onClick={() => onNavigate("export")}>Export</button>
+      </div>
 
       {/* Glance + accounts — strong second band */}
       <div className={styles.glance}>

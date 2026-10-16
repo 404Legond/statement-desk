@@ -1,4 +1,4 @@
-.workspace{display:flex;flex-direction:column;flex:1;min-height:0;height:100%;padding:16px var(--sd-content-pad) 0;gap:12px;max-width:var(--sd-content-max);width:100%;margin:0 auto;box-sizing:border-box}
+.workspace{display:flex;flex-direction:column;flex:1;min-height:0;height:100%;padding:var(--sd-space-4) var(--sd-content-pad) 0;gap:var(--sd-space-3);max-width:var(--sd-content-max);width:100%;margin:0 auto;box-sizing:border-box}
 .demoBar{display:flex;align-items:center;gap:10px;padding:8px 12px;background:var(--sd-accent-soft);border:1px solid #c5e8bc;border-radius:var(--sd-radius-sm);font-size:13px;color:var(--sd-ink-secondary)}
 .demoTag{font:600 10.5px/18px var(--sd-font);text-transform:uppercase;letter-spacing:.06em;padding:0 7px;border-radius:4px;background:#fff;color:var(--sd-accent-dark);border:1px solid #9fd394}
 .linkBtn{margin-left:auto;border:0;background:none;color:var(--sd-link);font-size:13px;padding:0 0 0 8px;font-weight:500}
@@ -24,7 +24,7 @@
 /* Empty ledger — panels stretch to fill main height */
 .emptyPanel{background:var(--sd-surface,#fff);border:1px solid var(--sd-border,#e3e6ea);border-radius:var(--sd-radius);display:flex;flex-direction:column;min-height:0;height:100%;box-shadow:var(--sd-shadow-card)}
 .emptyTitle{margin:0;padding:12px 16px;font-size:15px;font-weight:600;border-bottom:1px solid var(--sd-border,#e3e6ea);color:var(--sd-navy);flex-shrink:0}
-.emptyBody{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:40px 24px;gap:8px;min-height:280px;background:linear-gradient(180deg,#fafbfc 0%,#fff 48%)}
+.emptyBody{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:40px 24px;gap:8px;min-height:280px;background:var(--sd-surface,#fff)}
 .emptyMark{width:56px;height:56px;border-radius:50%;display:grid;place-items:center;background:var(--sd-surface-muted,#f4f5f8);border:1px solid var(--sd-border);color:var(--sd-ink-muted);font-size:22px;margin-bottom:4px}
 .emptyHead{margin:0;font-size:16px;font-weight:600;color:var(--sd-ink,#1f2328)}
 .emptyText{margin:0 0 14px;max-width:300px;font-size:13.5px;line-height:1.45;color:var(--sd-ink-muted,#6b7280)}

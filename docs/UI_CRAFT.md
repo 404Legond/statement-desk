@@ -1,36 +1,52 @@
-# UI craft brief — Statement Desk (modern Intuit Platform)
+# UI craft brief — Statement Desk (flagship Platform)
 
-Owner: work fully autonomous. Match current QBO Home quality (reference: screenshots/qbo-modern-reference.png). Not classic green-bar. Not AI slop.
+Owner bar: **world-class / marketing-screenshot ready**. Match modern Intuit Platform density and chrome (reference: `screenshots/qbo-modern-reference.png`). Brand stays **Statement Desk / SD**. Not classic green-bar. Not AI slop.
 
-## What’s wrong now (be honest)
-1. **Greeting** is centered and anonymous; QBO left-aligns “Good afternoon …” with personality.
-2. **App carousel** uses small pills; QBO uses larger icon tiles with clearer color coding and more breathing room.
-3. **Too many competing CTAs**: carousel + feed links + create outline pills + cash-flow “Add income” = noise. QBO separates hubs / feed / create cleanly.
-4. **Card hierarchy** is flat — feed cards and cash-flow card compete; QBO has clear primary widgets.
-5. **Empty / uneven vertical rhythm** — large gaps then cramped clusters; content max-width feels arbitrary.
-6. **Sample chip** still steals focus above the greeting.
-7. **Icons** are generic circles; QBO uses distinctive flat geometric iconography.
-8. **Ledger** still needs table column rhythm, header weight, and shell padding parity with Home.
-9. **Import** drop zone + skeleton + rail need alignment to same card radius/shadow system.
-10. **Sidebar** must never truncate labels; active state subtle; Create is primary affordance.
+Skills order before any UI touch: **Professional UI designer → Software engineer → Spacing and layout → Statement Desk UI craft**.
 
-## Design system (lock these)
-- Page bg: soft gray `#F4F5F8`
-- Surface: `#FFFFFF`, border `#E3E6EA`, radius **12px** cards / **999** pills / **8px** controls
-- Shadow: `0 1px 2px rgba(57,58,61,.06)` only
-- Type: system-ui stack; greeting **32/700**; section **16/600**; body **14/400**; meta **12.5** muted `#6B6C72`
-- Accent: navy `#393A3D` text; link blue `#0077C5`; success green `#2CA01C`; warn amber `#C27700`
-- Sidebar: **96px** wide, icon 24 + label 11px, no mid-word clip
-- Content: max-width **1280px**, horizontal pad **32**, vertical section gap **24** (not 12 then 40)
+## Locked system (do not freestyle)
 
-## Priority order
-P0 shell + Home rhythm vs reference
-P1 Ledger table craft
-P2 Import / Categories / Export parity
-P3 micro-interactions (hover, focus, saved)
+| Token | Value |
+|---|---|
+| Page bg | `#F4F5F8` |
+| Surface | `#FFFFFF` · border `#E3E6EA` |
+| Radius | **12px** cards · **8px** controls · **999** pills |
+| Shadow | `0 1px 2px rgba(57,58,61,.06)` only (menus/dialogs may elevate) |
+| Type | system-ui · greeting **32/700** · section **16/600** · body **14** · meta **12–13** muted `#6B6C72` |
+| Accent | navy `#393A3D` · link `#0077C5` · green `#2CA01C` · warn `#C27700` |
+| Sidebar | **208px** · horizontal icon+label · soft active wash + 3px link bar |
+| Top bar | **56px** · centered **40px** search pill · Saved · Settings · avatar |
+| Grid | **8pt only** (4/8/12/16/24/32/40/48) · section gap **24** · content pad `clamp(24px, 3vw, 40px)` · max **1440** |
 
-## Rules
-- Local-only privacy unchanged
-- Brand: Statement Desk / SD only
-- No purple gradients, emoji chrome, stock art, fake AI copy
-- Plan → implement → screenshot → iterate
+## Do
+
+- Optical balance: left brand / center search / right utilities on one 56px axis.
+- One H1 per page (shell `pageHead`). Panels own toolbars and cards — never a second giant title.
+- Empty states fill the viewport with honest prompts (no fake `$0.00` demo money, no stock art).
+- Money: tabular nums, right-aligned, mono-leaning amount columns.
+- Menus: portal + fixed position, 40px rows, section label, Escape/arrow keys, never clipped by overflow.
+- Settings: dialog with header / body / footer (Cancel + Save). Local-only copy.
+- Create (+): soft green filled row in sidebar; menu lists Import / Add income / Add expense / Export.
+- Privacy chip: “Private · local only” in sidebar foot — always visible.
+
+## Don’t
+
+- Gradients, purple blobs, emoji chrome, sparkle glyphs, decorative heroes.
+- Mid-word truncated sidebar labels or icon-only docks under 160px.
+- Competing CTAs (carousel + feed + create + another hero button stack).
+- Disabled “Download” stubs — ship real local Blob downloads or omit the control.
+- Intuit / QuickBooks logos or wordmarks as our brand (format label “QuickBooks CSV” is OK).
+- Fake seeded demo transactions. Owner policy: real data only.
+- Odd heights off the 8pt grid (38px search, 13px gaps, 22px titles that fight the shell).
+
+## Page checklist
+
+1. **Home** — left greeting → hub tiles → activity feed → quiet create pills → glance + accounts → insights → recent table.
+2. **Ledger** — dense dual register, sticky headers, amber needs-review, totals strip.
+3. **Import** — drop zone + review table + side rail; same card radius/shadow as Home.
+4. **Categories** — live rules table + apply; suggest-only (never overwrite set categories).
+5. **Export** — live CSV / XLSX / PDF / JSON / QB CSV downloads generated in-browser.
+
+## Ship bar
+
+`npm test` + `npm run build` green. Smoke: Home, Ledger, Import, Categories, Export, Create menu, Settings open/save/close, `/` focuses search, sidebar nav. No unsolicited screenshot spam to owner.

@@ -130,6 +130,12 @@ export function AppShell({
     : active === "import" ? "Import statement"
     : active === "categories" ? "Categories & rules"
     : "Export";
+  const pageSub =
+    active === "ledger" ? "Income and expenditures — edit cells inline, flag rows for review."
+    : active === "import" ? "Drop a statement. Extraction runs on this device — nothing is uploaded."
+    : active === "categories" ? "Suggest-only rules never overwrite a category you already set."
+    : active === "export" ? "Downloads are generated in this browser. Nothing is uploaded."
+    : null;
 
   return (
     <div className={styles.shell}>
@@ -147,7 +153,7 @@ export function AppShell({
           <input
             ref={searchRef}
             type="search"
-            placeholder="Search transactions and merchants"
+            placeholder="Search transactions, merchants, and more"
             value={searchQuery}
             onChange={(e) => onSearchChange?.(e.target.value)}
             aria-label="Search transactions"
@@ -206,6 +212,7 @@ export function AppShell({
                         const n = (i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
                         items[n]?.focus();
                       }}>
+                      <p className={styles.createMenuLabel} id="sd-create-label">New</p>
                       {CREATE_ITEMS.map((ci) => (
                         <button key={ci.label} type="button" role="menuitem" className={styles.createItem}
                           onClick={() => runCreate(ci.run)}>
@@ -267,7 +274,10 @@ export function AppShell({
       <main className={styles.main} data-page={active}>
         {active !== "home" && (
           <div className={styles.pageHead}>
-            <h1 className={styles.pageTitle}>{pageTitle}</h1>
+            <div>
+              <h1 className={styles.pageTitle}>{pageTitle}</h1>
+              {pageSub ? <p className={styles.pageSub}>{pageSub}</p> : null}
+            </div>
           </div>
         )}
         {children}

@@ -4,8 +4,8 @@
   display: grid;
   grid-template-rows: minmax(0, 1fr);
   grid-template-columns: minmax(0, 1fr) 300px;
-  gap: 16px;
-  padding: 16px var(--sd-content-pad) 20px;
+  gap: var(--sd-space-4);
+  padding: var(--sd-space-4) var(--sd-content-pad) var(--sd-space-5);
   overflow: auto;
   max-width: var(--sd-content-max);
   width: 100%;
