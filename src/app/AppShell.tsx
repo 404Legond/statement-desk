@@ -1,4 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { initials, useProfile } from "../profile/profile";
+import { ProfileSheet } from "../profile/ProfileSheet";
 import styles from "./AppShell.module.css";
 
 type NavId = "home" | "ledger" | "import" | "categories" | "export";
@@ -68,17 +71,40 @@ export function AppShell({
   const [createOpen, setCreateOpen] = useState(false);
   const createRef = useRef<HTMLDivElement>(null);
   const createBtnRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [menuPos, setMenuPos] = useState<{ left: number; top: number }>({ left: 0, top: 0 });
+  const [profileOpen, setProfileOpen] = useState(false);
+  const profile = useProfile();
+  const avatarText = initials(profile.displayName);
+  useLayoutEffect(() => {
+    if (!createOpen) return;
+    const place = () => {
+      const r = createBtnRef.current?.getBoundingClientRect();
+      if (!r) return;
+      const sidebar = createBtnRef.current?.closest("aside")?.getBoundingClientRect();
+      const left = (sidebar ? sidebar.right : r.right) + 8;
+      const h = menuRef.current?.offsetHeight ?? 200;
+      const top = Math.max(8, Math.min(r.top, window.innerHeight - h - 8));
+      setMenuPos({ left, top });
+    };
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => { window.removeEventListener("resize", place); window.removeEventListener("scroll", place, true); };
+  }, [createOpen]);
   useEffect(() => {
     if (!createOpen) return;
     const onDown = (e: MouseEvent) => {
-      if (createRef.current && !createRef.current.contains(e.target as Node)) setCreateOpen(false);
+      const t = e.target as Node;
+      if (createRef.current?.contains(t) || menuRef.current?.contains(t)) return;
+      setCreateOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") { setCreateOpen(false); createBtnRef.current?.focus(); }
     };
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);
-    createRef.current?.querySelector<HTMLButtonElement>("[role=menuitem]")?.focus();
+    menuRef.current?.querySelector<HTMLButtonElement>("[role=menuitem]")?.focus();
     return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey); };
   }, [createOpen]);
   const runCreate = (fn: () => void) => { setCreateOpen(false); fn(); };
@@ -100,8 +126,8 @@ export function AppShell({
       <header className={styles.topbar}>
         <div className={styles.brandBlock}>
           <span className={styles.mark} aria-hidden>SD</span>
-          <button type="button" className={styles.workspace} aria-haspopup="listbox">
-            <span className={styles.workspaceName}>Personal workspace</span>
+          <button type="button" className={styles.workspace} aria-haspopup="dialog" onClick={() => setProfileOpen(true)}>
+            <span className={styles.workspaceName}>{profile.workspaceName || "Personal workspace"}</span>
             <Icon name="chevron" />
           </button>
         </div>
@@ -131,7 +157,11 @@ export function AppShell({
           <button type="button" className={styles.iconBtn} aria-label="Help" title="Help">
             <Icon name="help" />
           </button>
-          <span className={styles.avatar} aria-hidden title="Local user">U</span>
+          <button type="button" className={styles.avatar} onClick={() => setProfileOpen(true)}
+            aria-label={profile.displayName ? `Profile: ${profile.displayName}` : "Set up profile"}
+            title={profile.displayName || "Set your name"}>
+            {avatarText || <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></svg>}
+          </button>
         </div>
       </header>
 
@@ -154,7 +184,8 @@ export function AppShell({
                     <span className={styles.navLabel}>Create</span>
                   </button>
                   {createOpen && (
-                    <div className={styles.createMenu} role="menu" aria-label="Create"
+                    createPortal(<div ref={menuRef} className={styles.createMenu} role="menu" aria-label="Create"
+                      style={{ left: menuPos.left, top: menuPos.top }}
                       onKeyDown={(e) => {
                         if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
                         e.preventDefault();
@@ -167,10 +198,10 @@ export function AppShell({
                         <button key={ci.label} type="button" role="menuitem" className={styles.createItem}
                           onClick={() => runCreate(ci.run)}>
                           <span className={styles.createItemIcon} aria-hidden><Icon name={ci.icon} /></span>
-                          {ci.label}
+                          <span className={styles.createItemLabel}>{ci.label}</span>
                         </button>
                       ))}
-                    </div>
+                    </div>, document.body)
                   )}
                 </div>
               );
@@ -229,6 +260,7 @@ export function AppShell({
         )}
         {children}
       </main>
+      {profileOpen && <ProfileSheet profile={profile} onClose={() => setProfileOpen(false)} />}
     </div>
   );
 }
