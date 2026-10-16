@@ -9,6 +9,7 @@ type Props = {
   onNavigate: (id: NavId) => void;
   onAdd: (type: TransactionType) => void;
   onClearDemo?: () => void;
+  onLoadDemo?: () => void;
 };
 
 type AccountRow = { name: string; balance: number; reviewed: boolean };
@@ -64,7 +65,7 @@ function TileIcon({ kind }: { kind: string }) {
   }
 }
 
-export function Home({ transactions, onNavigate, onAdd, onClearDemo }: Props) {
+export function Home({ transactions, onNavigate, onClearDemo, onLoadDemo }: Props) {
   const stats = useMemo(() => {
     const income = transactions.filter((t) => t.type === "income").reduce((s, t) => s + t.amount, 0);
     const spend = transactions.filter((t) => t.type === "expenditure").reduce((s, t) => s + t.amount, 0);
@@ -84,8 +85,17 @@ export function Home({ transactions, onNavigate, onAdd, onClearDemo }: Props) {
       if (t.type === "income") cur.income += t.amount; else cur.spend += t.amount;
       byMonth.set(m, cur);
     }
-    const months = [...byMonth.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).slice(-6)
-      .map(([m, v]) => ({ month: m, ...v }));
+    // Fixed 6-month window ending at the latest transaction month (zero-filled gaps).
+    const latest = [...byMonth.keys()].sort().pop();
+    const months: { month: string; income: number; spend: number }[] = [];
+    if (latest) {
+      let y = Number(latest.slice(0, 4)), mo = Number(latest.slice(5, 7));
+      for (let k = 0; k < 6; k++) {
+        const key = `${y}-${String(mo).padStart(2, "0")}`;
+        months.unshift({ month: key, ...(byMonth.get(key) ?? { income: 0, spend: 0 }) });
+        if (--mo === 0) { mo = 12; y--; }
+      }
+    }
     const monthMax = Math.max(1, ...months.flatMap((m) => [m.income, m.spend]));
 
     const byCat = new Map<string, number>();
@@ -115,6 +125,7 @@ export function Home({ transactions, onNavigate, onAdd, onClearDemo }: Props) {
     return {
       recent, reviewQueue, months, monthMax, topCats, catMax, income, spend, net,
       reviewCount: review.length, reviewAmt, accounts, hasDemo: transactions.some((t) => t.demo),
+      realTotal: transactions.reduce((s, t) => s + Math.abs(t.amount), 0),
     };
   }, [transactions]);
 
@@ -217,13 +228,6 @@ export function Home({ transactions, onNavigate, onAdd, onClearDemo }: Props) {
         </div>
       </section>
 
-      {/* Demoted create row — secondary, not a third shout */}
-      <div className={styles.actions} aria-label="Quick create">
-        <button type="button" className={styles.actionPill} onClick={() => { onAdd("income"); onNavigate("ledger"); }}>Add income</button>
-        <button type="button" className={styles.actionPill} onClick={() => { onAdd("expenditure"); onNavigate("ledger"); }}>Add expense</button>
-        <button type="button" className={styles.actionPill} onClick={() => onNavigate("export")}>Export</button>
-        <button type="button" className={styles.showAll} onClick={() => onNavigate("ledger")}>Show all</button>
-      </div>
 
       {/* Glance + accounts — strong second band */}
       <div className={styles.glance}>
@@ -390,16 +394,18 @@ export function Home({ transactions, onNavigate, onAdd, onClearDemo }: Props) {
         )}
       </section>
 
-      {/* Sample chip — footer, out of hero focus */}
-      {stats.hasDemo && (
-        <div className={styles.demoFoot} role="status">
+      {/* Sample chip — discreet footer, never on the hero */}
+      {stats.hasDemo ? (
+        <p className={styles.demoFoot} role="status">
           <span className={styles.demoTag}>Sample data</span>
-          <span className={styles.demoText}>Demo transactions so you can explore. Import a statement anytime.</span>
-          {onClearDemo && (
-            <button type="button" className={styles.linkBtn} onClick={onClearDemo}>Clear sample data</button>
-          )}
-        </div>
-      )}
+          {onClearDemo && (<><span aria-hidden>·</span><button type="button" className={styles.linkBtn} onClick={onClearDemo}>Clear</button></>)}
+        </p>
+      ) : stats.realTotal === 0 && onLoadDemo ? (
+        <p className={styles.demoFoot} role="status">
+          <span>No real amounts yet.</span>
+          <button type="button" className={styles.linkBtn} onClick={onLoadDemo}>Load sample data</button>
+        </p>
+      ) : null}
     </div>
   );
 }

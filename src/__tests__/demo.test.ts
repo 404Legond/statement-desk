@@ -13,3 +13,10 @@ describe("demo seed", () => {
     expect(new Set(rows.map((r) => r.id)).size).toBe(rows.length);
   });
 });
+
+describe("demo months", () => {
+  it("spans several months so the monthly chart has history", () => {
+    const rows = buildDemoTransactions("2026-10-15T00:00:00Z");
+    expect(new Set(rows.map((r) => r.date.slice(0, 7))).size).toBeGreaterThanOrEqual(4);
+  });
+});

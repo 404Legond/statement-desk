@@ -23,10 +23,17 @@ const ROWS: Seed[] = [
   ["2026-10-16", "TARGET T-1187", 54.63, "expenditure", "Shopping", "Visa ··2290"],
 ];
 
+/** Spread sample rows over Jul–Oct so the monthly chart has history. */
+function spreadMonth(iso: string, i: number): string {
+  const back = i % 4;
+  const m = Number(iso.slice(5, 7)) - back;
+  return `${iso.slice(0, 5)}${String(m).padStart(2, "0")}${iso.slice(7)}`;
+}
+
 export function buildDemoTransactions(now = new Date().toISOString()): Transaction[] {
-  return ROWS.map(([date, description, amount, type, category, account, review], i) => ({
+  return ROWS.map(([rawDate, description, amount, type, category, account, review], i) => ({
     id: `demo-${String(i + 1).padStart(2, "0")}`,
-    date,
+    date: spreadMonth(rawDate, i),
     description,
     amount,
     type,

@@ -53,8 +53,8 @@
   /* Layout */
   --sd-sidebar-w: 96px;
   --sd-topbar-h: 56px;
-  --sd-content-max: 1280px;
-  --sd-content-pad: 32px;
+  --sd-content-max: 1440px;
+  --sd-content-pad: clamp(24px, 3vw, 40px);
   --sd-section-gap: 24px;
   --sd-radius: 12px;
   --sd-radius-sm: 8px;
