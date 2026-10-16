@@ -156,7 +156,7 @@ export default function App() {
       )}
       {nav === "import" && <ImportPanel />}
       {nav === "categories" && (
-        <div className="sd-page-pad"><CategoriesPanel /></div>
+        <CategoriesPanel onSaved={pulseSaved} />
       )}
       {/* export matches Import: panel owns padding */}
       {nav === "export" && (
