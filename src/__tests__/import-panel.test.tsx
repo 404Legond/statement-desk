@@ -8,6 +8,11 @@ vi.mock("../storage/db", () => ({
   updateStatementRetained: vi.fn(async () => undefined),
 }));
 
+vi.mock("../import/extractPdfText", () => ({
+  extractPdfText: vi.fn(async () => ({ pageCount: 1, fullText: "" })),
+  candidatesFromText: vi.fn(() => []),
+}));
+
 afterEach(cleanup);
 
 describe("ImportPanel — real file, honest OCR gate", () => {
@@ -24,11 +29,17 @@ describe("ImportPanel — real file, honest OCR gate", () => {
     expect(document.body.textContent).not.toMatch(/\$\d/);
   });
 
-  it("stores a PDF selection and Process shows OCR-not-ready without inventing rows", async () => {
+  it("stores a PDF selection and Process shows empty extract without inventing rows", async () => {
     const { putStatement } = await import("../storage/db");
     render(<ImportPanel />);
     const input = document.querySelector('input[type="file"]') as HTMLInputElement;
     const file = new File(["%PDF-fake"], "chase-oct.pdf", { type: "application/pdf" });
+    // jsdom File may lack arrayBuffer; ImportPanel reads bytes via it.
+    if (typeof file.arrayBuffer !== "function") {
+      Object.defineProperty(file, "arrayBuffer", {
+        value: async () => new TextEncoder().encode("%PDF-fake").buffer,
+      });
+    }
     fireEvent.change(input, { target: { files: [file] } });
 
     await waitFor(() => expect(putStatement).toHaveBeenCalled());
@@ -37,7 +48,7 @@ describe("ImportPanel — real file, honest OCR gate", () => {
     await waitFor(() => expect(btn.disabled).toBe(false));
     fireEvent.click(btn);
     await waitFor(() =>
-      expect(screen.getAllByText(/Text extraction isn’t hooked up yet/).length).toBeGreaterThanOrEqual(1),
+      expect(screen.getByText(/no date\+amount lines were detected/i)).toBeTruthy(),
     );
     expect(screen.getByText("No rows extracted yet")).toBeTruthy();
     expect(screen.getByText("chase-oct.pdf")).toBeTruthy();
