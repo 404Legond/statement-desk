@@ -1,3 +1,4 @@
+import { firstName, useProfile } from "../profile/profile";
 import { useMemo, type ReactNode } from "react";
 import type { Transaction, TransactionType } from "../types";
 import { formatMoney } from "../spreadsheet/format";
@@ -65,6 +66,7 @@ function TileIcon({ kind }: { kind: string }) {
 }
 
 export function Home({ transactions, onNavigate, onAdd }: Props) {
+  const fname = firstName(useProfile().displayName);
   const real = useMemo(() => transactions.filter(isRealTransaction), [transactions]);
   const isEmpty = !hasRealTransactions(transactions);
 
@@ -143,7 +145,7 @@ export function Home({ transactions, onNavigate, onAdd }: Props) {
     return (
       <div className={`${styles.home} ${styles.homeEmpty}`}>
         <header className={styles.hero}>
-          <h1 className={styles.greeting}>{greetingFor()}!</h1>
+          <h1 className={styles.greeting}>{greetingFor()}{fname ? `, ${fname}` : ""}!</h1>
           <p className={styles.subtitle}>Your private workspace — everything stays on this device.</p>
         </header>
 
@@ -242,7 +244,7 @@ export function Home({ transactions, onNavigate, onAdd }: Props) {
     <div className={styles.home}>
       {/* Hero — greeting first */}
       <header className={styles.hero}>
-        <h1 className={styles.greeting}>{greetingFor()}!</h1>
+        <h1 className={styles.greeting}>{greetingFor()}{fname ? `, ${fname}` : ""}!</h1>
         <p className={styles.subtitle}>Your private workspace — everything stays on this device.</p>
       </header>
 

@@ -1,0 +1,19 @@
+.backdrop { position: fixed; inset: 0; z-index: 1000; background: rgba(15,23,42,.32);
+  display: flex; align-items: flex-start; justify-content: flex-end; padding: 64px 20px 20px; }
+.sheet { width: 360px; max-width: 100%; background: #fff; border-radius: 16px; padding: 20px;
+  box-shadow: 0 24px 48px rgba(15,23,42,.18), 0 2px 8px rgba(15,23,42,.08);
+  display: flex; flex-direction: column; gap: 14px; font-family: var(--sd-font); }
+.head { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; }
+.bigAvatar { width: 44px; height: 44px; border-radius: 50%; background: var(--sd-navy-accent, #1e3a5f);
+  color: #fff; font: 600 16px/44px var(--sd-font); text-align: center; flex: none; }
+.title { margin: 0; font-size: 16px; font-weight: 650; color: var(--sd-ink); }
+.sub { margin: 2px 0 0; font-size: 12px; color: var(--sd-ink-secondary); }
+.field { display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 600; color: var(--sd-ink-secondary); }
+.field input { height: 38px; padding: 0 12px; border: 1px solid var(--sd-border); border-radius: 8px;
+  font: 400 14px var(--sd-font); color: var(--sd-ink); }
+.field input:focus { outline: none; border-color: var(--sd-accent); box-shadow: 0 0 0 3px var(--sd-accent-soft); }
+.foot { display: flex; align-items: center; justify-content: space-between; margin-top: 4px; }
+.saved { font-size: 12px; color: var(--sd-ink-secondary); }
+.done { height: 36px; padding: 0 18px; border: 0; border-radius: 18px; background: var(--sd-accent);
+  color: #fff; font: 600 13px var(--sd-font); cursor: pointer; }
+.done:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(0,119,197,.35); }
