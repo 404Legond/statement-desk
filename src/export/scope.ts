@@ -15,3 +15,33 @@ export function filterByScope(rows: Transaction[], scope: ExportScope): Transact
       return rows;
   }
 }
+
+export type DateRange = { from?: string; to?: string };
+
+/** Inclusive ISO date-range filter; empty bounds are open. */
+export function filterByRange(rows: Transaction[], range: DateRange): Transaction[] {
+  return rows.filter((r) => (!range.from || r.date >= range.from) && (!range.to || r.date <= range.to));
+}
+
+export type ScopeSummary = {
+  count: number;
+  incomeCents: number;
+  spendCents: number;
+  needsReview: number;
+  first: string | null;
+  last: string | null;
+};
+
+/** What exactly will be exported — whole-cent sums, no float drift. */
+export function summarizeScope(rows: Transaction[]): ScopeSummary {
+  let incomeCents = 0, spendCents = 0, needsReview = 0;
+  let first: string | null = null, last: string | null = null;
+  for (const r of rows) {
+    const c = Math.round(r.amount * 100);
+    if (r.type === "income") incomeCents += c; else spendCents += c;
+    if (r.needsReview) needsReview++;
+    if (!first || r.date < first) first = r.date;
+    if (!last || r.date > last) last = r.date;
+  }
+  return { count: rows.length, incomeCents, spendCents, needsReview, first, last };
+}

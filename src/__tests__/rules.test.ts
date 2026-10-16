@@ -147,3 +147,24 @@ describe("rules engine", () => {
     });
   });
 });
+
+import { previewRules } from "../categories/rules";
+
+describe("previewRules", () => {
+  it("counts first-match fills on uncategorized rows only, skipping disabled", () => {
+    const rules: Rule[] = [
+      { id: "r1", pattern: "netflix", matchField: "any", category: "subs", enabled: true },
+      { id: "r2", pattern: "net*", matchField: "any", category: "fees", enabled: true },
+      { id: "r3", pattern: "netflix", matchField: "any", category: "fees", enabled: false },
+    ];
+    const txs = [
+      tx({ id: "a", description: "NETFLIX.COM", type: "expenditure" }),
+      tx({ id: "b", description: "NETGEAR", type: "expenditure" }),
+      tx({ id: "c", description: "NETFLIX", type: "expenditure", category: "subs" }),
+    ];
+    const p = previewRules(txs, rules, cats);
+    expect(p.get("r1")).toBe(1);
+    expect(p.get("r2")).toBe(1);
+    expect(p.get("r3")).toBeUndefined();
+  });
+});

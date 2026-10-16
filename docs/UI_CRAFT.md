@@ -64,3 +64,10 @@ Skills order before any UI touch: **Professional UI designer → Software engine
 3. **Validate inline, block confirm.** Date, description and amount are editable in the review grid; bad cells get `aria-invalid` red borders while typing and revert on blur; a kept row with a blank description blocks Confirm with a visible count. Confirm opens a summary dialog (kept / duplicates / local-only).
 4. **Privacy is a fact sheet, not a badge.** Rail states what is processed, where it lives (IndexedDB) and whether it leaves the device (never), next to the keep-original toggle.
 5. **Honest density.** Empty/zero states explain the next step and checklist; review shows kept counts and in/out totals in whole cents — never sample rows or fake money. Keyboard: Ctrl/⌘+Enter advances the stage.
+
+## Categories / rules / Export (swarm)
+
+- **Rules preview before apply.** Each rule row shows a tabular `Fills` count (uncategorized rows it would fill now, first match wins); the Apply button states the exact total and is disabled when nothing would change. The tester names the winning rule number.
+- **Priority is visible.** Row `#` = evaluation order; ↑/↓ reorders and the Fills column updates live so the effect of reordering is obvious.
+- **Export says exactly what leaves.** Scope chips × optional inclusive date range; invalid range (`From` > `To`) sets `aria-invalid` and blocks export. Confirm dialog lists format, row count, date span, income/spend (whole-cent sums) and Needs-review count. Esc cancels.
+- **No gray oceans.** Format card sizes to content (`flex: 0 0 auto`), no reserved min-height.
