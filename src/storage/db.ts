@@ -1,4 +1,4 @@
-import { openDB, type DBSchema, type IDBPDatabase } from "idb";
+import { deleteDB, openDB, type DBSchema, type IDBPDatabase } from "idb";
 import type { AppMeta, CategorizationRule, Category, Transaction } from "../types";
 import { DEFAULT_CATEGORIES } from "../categories/defaults";
 
@@ -86,6 +86,76 @@ export async function putTransaction(t: Transaction): Promise<void> {
   await touchSaved();
 }
 
+export async function deleteTransaction(id: string): Promise<void> {
+  const db = await getDb();
+  await db.delete("transactions", id);
+  await touchSaved();
+}
+
+/** Writes many transactions in one IndexedDB transaction (import commit, bulk edit). */
+export async function putTransactions(rows: Transaction[]): Promise<void> {
+  const db = await getDb();
+  const tx = db.transaction("transactions", "readwrite");
+  await Promise.all([...rows.map((r) => tx.store.put(r)), tx.done]);
+  await touchSaved();
+}
+
+export async function listCategories(): Promise<Category[]> {
+  return (await getDb()).getAll("categories");
+}
+export async function putCategory(c: Category): Promise<void> {
+  await (await getDb()).put("categories", c);
+  await touchSaved();
+}
+export async function deleteCategory(id: string): Promise<void> {
+  await (await getDb()).delete("categories", id);
+  await touchSaved();
+}
+export async function listRules(): Promise<CategorizationRule[]> {
+  return (await getDb()).getAll("rules");
+}
+export async function putRule(r: CategorizationRule): Promise<void> {
+  await (await getDb()).put("rules", r);
+  await touchSaved();
+}
+export async function deleteRule(id: string): Promise<void> {
+  await (await getDb()).delete("rules", id);
+  await touchSaved();
+}
+
+/** Keep-original-statement toggle. Default off: originals are not stored. */
+export async function getKeepOriginals(): Promise<boolean> {
+  const row = (await (await getDb()).get("meta", "keepOriginals")) as
+    | { key: string; value: unknown }
+    | undefined;
+  return row?.value === true;
+}
+export async function setKeepOriginals(on: boolean): Promise<void> {
+  const db = await getDb();
+  await db.put("meta", { key: "keepOriginals", value: on });
+  if (!on) {
+    // Turning it off drops any retained originals immediately.
+    const all = await db.getAll("statements");
+    const tx = db.transaction("statements", "readwrite");
+    await Promise.all([
+      ...all.map((st) => tx.store.put({ ...st, retained: false, blob: undefined })),
+      tx.done,
+    ]);
+  }
+}
+
+/** Records a statement; the file blob is kept only when keep-originals is on. */
+export async function saveStatement(st: {
+  id: string; name: string; mimeType: string; blob?: Blob;
+}): Promise<void> {
+  const keep = await getKeepOriginals();
+  await (await getDb()).put("statements", {
+    id: st.id, name: st.name, mimeType: st.mimeType,
+    retained: keep && !!st.blob, blob: keep ? st.blob : undefined,
+    createdAt: new Date().toISOString(),
+  });
+}
+
 export async function touchSaved(): Promise<string> {
   const db = await getDb();
   const now = new Date().toISOString();
@@ -123,6 +193,9 @@ export async function eraseAllData(): Promise<void> {
     ...stores.map((s) => tx.objectStore(s).clear()),
     tx.done,
   ]);
+  // Close and delete the whole database so nothing (including schema metadata) remains.
+  db.close();
   dbPromise = null;
+  await deleteDB(DB_NAME);
   await ensureSeeded();
 }
