@@ -12,6 +12,11 @@ const fixture: Transaction = {
   category: "Paycheck", needsReview: false, createdAt: "2026-10-01T00:00:00Z", updatedAt: "2026-10-01T00:00:00Z",
 };
 
+const blank: Transaction = {
+  id: "b1", date: "2026-10-15", description: "New transaction", amount: 0, type: "expenditure",
+  category: "", needsReview: true, createdAt: "2026-10-15T00:00:00Z", updatedAt: "2026-10-15T00:00:00Z",
+};
+
 describe("empty DB — no demo data", () => {
   it("Home shows onboarding CTAs and no money figures", () => {
     const { container } = render(<Home transactions={[]} onNavigate={vi.fn()} onAdd={vi.fn()} />);
@@ -19,6 +24,22 @@ describe("empty DB — no demo data", () => {
     expect(screen.getByText("Import a statement to see cash flow by month.")).toBeTruthy();
     expect(container.textContent).not.toMatch(/\$\d/);
     expect(container.textContent).not.toMatch(/sample/i);
+  });
+  it("Home treats orphan blank Add-rows as empty (no charts / review queue)", () => {
+    const blanks: Transaction[] = [
+      blank,
+      { ...blank, id: "b2", description: "" },
+      { ...blank, id: "b3", description: "NEW TRANSACTION" },
+      { ...blank, id: "b4" },
+      { ...blank, id: "b5" },
+    ];
+    const { container } = render(<Home transactions={blanks} onNavigate={vi.fn()} onAdd={vi.fn()} />);
+    expect(screen.getByText("Bring in your first statement")).toBeTruthy();
+    expect(screen.queryByText("Activity feed")).toBeNull();
+    expect(screen.queryByText("Recent transactions")).toBeNull();
+    expect(screen.queryByText("For review")).toBeTruthy(); // empty-prompt eyebrow, not queue
+    expect(container.textContent).not.toMatch(/\$\d/);
+    expect(container.textContent).not.toMatch(/All transactions look categorized/);
   });
   it("Ledger shows two empty panels with CTAs", () => {
     render(<Workspace transactions={[]} onAdd={vi.fn()} onUpdate={vi.fn()} onDelete={vi.fn()} onMove={vi.fn()} onImport={vi.fn()} />);
@@ -30,5 +51,14 @@ describe("empty DB — no demo data", () => {
     render(<Home transactions={[fixture]} onNavigate={vi.fn()} onAdd={vi.fn()} />);
     expect(screen.queryByText("Bring in your first statement")).toBeNull();
     expect(screen.getAllByText("Paycheck").length).toBeGreaterThan(0);
+  });
+  it("Home shows dashboard when a real $0 adjustment exists beside blanks", () => {
+    const adjustment: Transaction = {
+      ...blank, id: "adj", description: "ADJUSTMENT", amount: 0, needsReview: false, category: "Transfers",
+    };
+    render(<Home transactions={[blank, adjustment]} onNavigate={vi.fn()} onAdd={vi.fn()} />);
+    expect(screen.queryByText("Bring in your first statement")).toBeNull();
+    expect(screen.getByText("Activity feed")).toBeTruthy();
+    expect(screen.getAllByText("ADJUSTMENT").length).toBeGreaterThan(0);
   });
 });

@@ -1,6 +1,7 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 import type { AppMeta, CategorizationRule, Category, Transaction } from "../types";
 import { DEFAULT_CATEGORIES } from "../categories/defaults";
+import { isBlankOrphanTransaction } from "./realData";
 
 const DB_NAME = "statement-desk";
 const DB_VERSION = 1;
@@ -139,14 +140,47 @@ export async function saveTransaction(t: Transaction): Promise<string> {
   return touchSaved();
 }
 
-/** Remove legacy sample rows written by pre-release builds. */
-export async function clearDemoTransactions(opts: { touch?: boolean } = {}): Promise<string | null> {
+export type StartupCleanupResult = {
+  demoRemoved: number;
+  blanksRemoved: number;
+};
+
+/**
+ * Remove legacy sample rows and orphan blank Add-row stubs left by earlier sessions.
+ * Keeps real $0 transactions that have a meaningful description (e.g. ADJUSTMENT).
+ */
+export async function clearDemoTransactions(
+  opts: { touch?: boolean } = {},
+): Promise<string | null> {
   const db = await getDb();
   const all = await db.getAll("transactions");
   const legacy = all.filter((t) => t.demo);
-  if (legacy.length === 0) return null;
+  const blanks = all.filter(
+    (t) => !t.demo && isBlankOrphanTransaction(t),
+  );
+  const toDelete = [...legacy, ...blanks];
+  if (toDelete.length === 0) {
+    return null;
+  }
   const tx = db.transaction("transactions", "readwrite");
-  for (const t of legacy) await tx.store.delete(t.id);
+  for (const t of toDelete) await tx.store.delete(t.id);
   await tx.done;
+  if (legacy.length > 0) {
+    console.info(`[statement-desk] purged ${legacy.length} legacy demo transaction(s)`);
+  }
+  if (blanks.length > 0) {
+    console.info(`[statement-desk] cleaned ${blanks.length} orphan blank transaction(s)`);
+  }
   return opts.touch === false ? null : touchSaved();
+}
+
+/** Pure selection used by cleanup — exported for unit tests. */
+export function selectStartupCleanupTargets(all: Transaction[]): StartupCleanupResult & { ids: string[] } {
+  const legacy = all.filter((t) => t.demo);
+  const blanks = all.filter((t) => !t.demo && isBlankOrphanTransaction(t));
+  return {
+    demoRemoved: legacy.length,
+    blanksRemoved: blanks.length,
+    ids: [...legacy, ...blanks].map((t) => t.id),
+  };
 }
