@@ -158,8 +158,9 @@ export default function App() {
       {nav === "categories" && (
         <div className="sd-page-pad"><CategoriesPanel /></div>
       )}
+      {/* export matches Import: panel owns padding */}
       {nav === "export" && (
-        <div className="sd-page-pad"><ExportPanel /></div>
+        <ExportPanel />
       )}
     </AppShell>
   );
