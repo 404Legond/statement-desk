@@ -1,4 +1,4 @@
-import { getDb, touchSaved } from "../storage/db";
+import { ensureSeeded, getDb, touchSaved } from "../storage/db";
 import type { Category, Rule, RuleMatchField, Transaction } from "../types";
 
 /** IndexedDB persistence for categories and rules. Rule order is kept in meta "rule-order". */
@@ -32,6 +32,7 @@ export function normalizeRule(raw: unknown): Rule | null {
 }
 
 export async function loadCategories(): Promise<Category[]> {
+  await ensureSeeded(); // panel may mount before App finishes seeding defaults
   return (await getDb()).getAll("categories");
 }
 

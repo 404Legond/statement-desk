@@ -186,21 +186,49 @@ export function CategoriesPanel({ onSaved }: Props) {
       )
     : [];
 
+  /** For each rule: rows it currently wins (first match), and uncategorized rows it would fill. */
+  const ruleStats = useMemo(() => {
+    const m = new Map<string, { matches: number; fills: number }>();
+    for (const r of rules) m.set(r.id, { matches: 0, fills: 0 });
+    for (const t of txs) {
+      const hit = matchRule(t, rules, cats);
+      if (!hit) continue;
+      const st = m.get(hit.id)!;
+      st.matches++;
+      if (!t.category) st.fills++;
+    }
+    return m;
+  }, [rules, txs, cats]);
+  const fillable = [...ruleStats.values()].reduce((a, b) => a + b.fills, 0);
+
+  const groups: { kind: Category["kind"]; label: string }[] = [
+    { kind: "income", label: "Income" },
+    { kind: "expenditure", label: "Expense" },
+    { kind: "either", label: "Either" },
+  ];
+
+  const fieldWord = (f: RuleMatchField) =>
+    f === "any" ? "Description or merchant" : f === "merchant" ? "Merchant" : "Description";
+
   return (
     <div className={s.page}>
-      <header className={s.header}>
-        <p className={s.muted}>
-          {ready
-            ? `${cats.length} categories · ${enabledCount} active rules · ${uncategorized} uncategorized`
-            : "Loading…"}
-        </p>
+      <header className={`${s.header} ${styles.head}`}>
+        <dl className={styles.kpis} aria-label="Summary">
+          <div><dt>Categories</dt><dd>{ready ? cats.length : "–"}</dd></div>
+          <div><dt>Active rules</dt><dd>{ready ? `${enabledCount}/${rules.length}` : "–"}</dd></div>
+          <div className={uncategorized ? styles.kpiWarn : undefined}>
+            <dt>Uncategorized rows</dt><dd>{ready ? uncategorized : "–"}</dd>
+          </div>
+          <div><dt>Rules would fill</dt><dd>{ready ? fillable : "–"}</dd></div>
+        </dl>
         <button
           type="button"
           className={styles.primary}
           onClick={onApply}
-          disabled={!ready || !uncategorized || !enabledCount}
+          disabled={!ready || !fillable}
+          title={fillable ? undefined : "No uncategorized rows match an active rule"}
         >
-          Apply rules to {uncategorized} uncategorized
+          {fillable ? `Apply rules to ${fillable} row${fillable === 1 ? "" : "s"}` : "Apply rules"}
         </button>
       </header>
 
@@ -216,128 +244,14 @@ export function CategoriesPanel({ onSaved }: Props) {
       )}
 
       <div className={s.main}>
-        <section className={`${s.card} ${s.grow}`} aria-label="Rules">
-          <h3>Rules · first match wins</h3>
-          {!ready ? (
-            <p className={s.muted}>Loading…</p>
-          ) : rules.length === 0 ? (
-            <div className={s.empty}>
-              <strong>No rules yet</strong>
-              <p className={s.muted}>
-                Add a pattern below (contains or glob like “UBER*” → Transportation). Nothing is guessed without a
-                rule.
-              </p>
-            </div>
-          ) : (
-            <div className={styles.tableWrap}>
-              <table className={styles.table}>
-                <thead>
-                  <tr>
-                    <th className={styles.num}>#</th>
-                    <th>On</th>
-                    <th>Pattern</th>
-                    <th>Match</th>
-                    <th>Category</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {rules.map((r, i) => (
-                    <tr key={r.id} className={r.enabled ? undefined : styles.disabledRow}>
-                      <td className={styles.num}>{i + 1}</td>
-                      <td>
-                        <input
-                          type="checkbox"
-                          checked={r.enabled}
-                          aria-label={`Enable rule ${i + 1}`}
-                          onChange={(e) => commitRules(updateRule(rules, r.id, { enabled: e.target.checked }))}
-                        />
-                      </td>
-                      <td>
-                        <input
-                          className={styles.cellInput}
-                          defaultValue={r.pattern}
-                          aria-label={`Rule ${i + 1} pattern`}
-                          onBlur={(e) => {
-                            const v = e.target.value.trim();
-                            if (v && v !== r.pattern) commitRules(updateRule(rules, r.id, { pattern: v }));
-                            else e.target.value = r.pattern;
-                          }}
-                        />
-                      </td>
-                      <td>
-                        <select
-                          className={styles.select}
-                          value={r.matchField}
-                          aria-label={`Rule ${i + 1} match field`}
-                          onChange={(e) =>
-                            commitRules(updateRule(rules, r.id, { matchField: e.target.value as RuleMatchField }))
-                          }
-                        >
-                          {(Object.keys(FIELD_LABEL) as RuleMatchField[]).map((k) => (
-                            <option key={k} value={k}>
-                              {FIELD_LABEL[k]}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                      <td>
-                        <select
-                          className={styles.select}
-                          value={r.category}
-                          aria-label={`Rule ${i + 1} category`}
-                          onChange={(e) => commitRules(updateRule(rules, r.id, { category: e.target.value }))}
-                        >
-                          {cats.map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.name}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                      <td className={styles.actions}>
-                        <button
-                          type="button"
-                          className={styles.icon}
-                          disabled={i === 0}
-                          onClick={() => commitRules(moveRule(rules, r.id, -1))}
-                          aria-label={`Move rule ${i + 1} up`}
-                        >
-                          ↑
-                        </button>
-                        <button
-                          type="button"
-                          className={styles.icon}
-                          disabled={i === rules.length - 1}
-                          onClick={() => commitRules(moveRule(rules, r.id, 1))}
-                          aria-label={`Move rule ${i + 1} down`}
-                        >
-                          ↓
-                        </button>
-                        <button
-                          type="button"
-                          className={styles.danger}
-                          onClick={() => commitRules(deleteRule(rules, r.id))}
-                          aria-label={`Delete rule ${i + 1}`}
-                        >
-                          Delete
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+        <section className={`${styles.card} ${s.grow}`} aria-label="Rules">
+          <div className={styles.cardHead}>
+            <h3>Rules</h3>
+            <span className={styles.sub}>Run top to bottom. The first match wins, and a category you set is never overwritten.</span>
+          </div>
 
-          <form className={styles.toolbar} onSubmit={onAddRule}>
-            <input
-              className={styles.input}
-              placeholder='Pattern, e.g. "NETFLIX" or "UBER*"'
-              value={newPattern}
-              onChange={(e) => setNewPattern(e.target.value)}
-              aria-label="Rule pattern"
-            />
+          <form className={styles.addBar} onSubmit={onAddRule} aria-label="New rule">
+            <span className={styles.word}>If</span>
             <select
               className={styles.select}
               value={newField}
@@ -345,11 +259,18 @@ export function CategoriesPanel({ onSaved }: Props) {
               aria-label="Rule match field"
             >
               {(Object.keys(FIELD_LABEL) as RuleMatchField[]).map((k) => (
-                <option key={k} value={k}>
-                  {FIELD_LABEL[k]}
-                </option>
+                <option key={k} value={k}>{fieldWord(k)}</option>
               ))}
             </select>
+            <span className={styles.word}>contains</span>
+            <input
+              className={styles.input}
+              placeholder='e.g. NETFLIX or UBER*'
+              value={newPattern}
+              onChange={(e) => setNewPattern(e.target.value)}
+              aria-label="Rule pattern"
+            />
+            <span className={styles.word}>then</span>
             <select
               className={styles.select}
               value={newRuleCat}
@@ -357,9 +278,7 @@ export function CategoriesPanel({ onSaved }: Props) {
               aria-label="Rule category"
             >
               {cats.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
+                <option key={c.id} value={c.id}>{c.name}</option>
               ))}
             </select>
             <button type="submit" className={styles.btn} disabled={!newPattern.trim() || !newRuleCat}>
@@ -367,34 +286,136 @@ export function CategoriesPanel({ onSaved }: Props) {
             </button>
           </form>
 
-          {unusedTemplates.length > 0 && (
-            <div className={styles.templates} aria-label="Starter rule templates">
-              <span className={styles.templatesLabel}>Quick add:</span>
-              {unusedTemplates.map((t) => (
-                <button
-                  key={`${t.pattern}-${t.category}-${t.matchField}`}
-                  type="button"
-                  className={styles.chip}
-                  onClick={() => onAddTemplate(t)}
-                >
-                  {t.pattern} → {nameOf(t.category)}
-                </button>
-              ))}
-            </div>
-          )}
+          <div className={styles.tableWrap}>
+            <table className={styles.table}>
+              <thead>
+                <tr>
+                  <th className={styles.num}>Priority</th>
+                  <th>Status</th>
+                  <th>If</th>
+                  <th>Category</th>
+                  <th className={styles.num}>Matches</th>
+                  <th className={styles.actions}><span className="sr-only">Actions</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {!ready && (
+                  <tr><td colSpan={6} className={styles.note}>Loading rules…</td></tr>
+                )}
+                {rules.map((r, i) => {
+                  const st = ruleStats.get(r.id) ?? { matches: 0, fills: 0 };
+                  return (
+                    <tr key={r.id} className={r.enabled ? undefined : styles.disabledRow}>
+                      <td className={styles.num}>{i + 1}</td>
+                      <td>
+                        <label className={styles.toggle}>
+                          <input
+                            type="checkbox"
+                            role="switch"
+                            checked={r.enabled}
+                            aria-label={`Rule ${i + 1} active`}
+                            onChange={(e) => commitRules(updateRule(rules, r.id, { enabled: e.target.checked }))}
+                          />
+                          <span>{r.enabled ? "Active" : "Off"}</span>
+                        </label>
+                      </td>
+                      <td>
+                        <div className={styles.cond}>
+                          <select
+                            className={styles.selectGhost}
+                            value={r.matchField}
+                            aria-label={`Rule ${i + 1} match field`}
+                            onChange={(e) =>
+                              commitRules(updateRule(rules, r.id, { matchField: e.target.value as RuleMatchField }))
+                            }
+                          >
+                            {(Object.keys(FIELD_LABEL) as RuleMatchField[]).map((k) => (
+                              <option key={k} value={k}>{FIELD_LABEL[k]}</option>
+                            ))}
+                          </select>
+                          <span className={styles.word}>contains</span>
+                          <input
+                            className={`${styles.cellInput} ${styles.pattern}`}
+                            defaultValue={r.pattern}
+                            aria-label={`Rule ${i + 1} pattern`}
+                            onBlur={(e) => {
+                              const v = e.target.value.trim();
+                              if (v && v !== r.pattern) commitRules(updateRule(rules, r.id, { pattern: v }));
+                              else e.target.value = r.pattern;
+                            }}
+                          />
+                        </div>
+                      </td>
+                      <td>
+                        <select
+                          className={styles.selectGhost}
+                          value={r.category}
+                          aria-label={`Rule ${i + 1} category`}
+                          onChange={(e) => commitRules(updateRule(rules, r.id, { category: e.target.value }))}
+                        >
+                          {cats.map((c) => (
+                            <option key={c.id} value={c.id}>{c.name}</option>
+                          ))}
+                        </select>
+                      </td>
+                      <td className={styles.num}>
+                        {st.matches}
+                        {st.fills > 0 && <span className={styles.fill}> · fills {st.fills}</span>}
+                      </td>
+                      <td className={styles.actions}>
+                        <button type="button" className={styles.icon} disabled={i === 0}
+                          onClick={() => commitRules(moveRule(rules, r.id, -1))} aria-label={`Move rule ${i + 1} up`}>↑</button>
+                        <button type="button" className={styles.icon} disabled={i === rules.length - 1}
+                          onClick={() => commitRules(moveRule(rules, r.id, 1))} aria-label={`Move rule ${i + 1} down`}>↓</button>
+                        <button type="button" className={styles.danger}
+                          onClick={() => commitRules(deleteRule(rules, r.id))} aria-label={`Delete rule ${i + 1}`}>Delete</button>
+                      </td>
+                    </tr>
+                  );
+                })}
+                {ready && unusedTemplates.length > 0 && (
+                  <>
+                    <tr className={styles.groupRow}>
+                      <td colSpan={6}>
+                        {rules.length === 0 ? "Suggested rules to start with" : "More suggestions"}
+                      </td>
+                    </tr>
+                    {unusedTemplates.map((t) => (
+                      <tr key={`${t.pattern}-${t.category}-${t.matchField}`} className={styles.suggestRow}>
+                        <td className={styles.num}>–</td>
+                        <td><span className={styles.pill}>Suggested</span></td>
+                        <td>
+                          <span className={styles.word}>{FIELD_LABEL[t.matchField]} contains</span>{" "}
+                          <code className={styles.code}>{t.pattern}</code>
+                        </td>
+                        <td>{nameOf(t.category)}</td>
+                        <td className={styles.num}>
+                          {txs.filter((x) => matchRule(x, [{ ...t, id: "_" }], cats)).length}
+                        </td>
+                        <td className={styles.actions}>
+                          <button type="button" className={styles.btn} onClick={() => onAddTemplate(t)}>Add</button>
+                        </td>
+                      </tr>
+                    ))}
+                  </>
+                )}
+              </tbody>
+            </table>
+          </div>
 
           <div className={styles.tester}>
+            <label className={styles.word} htmlFor="rule-test">Try a description</label>
             <input
+              id="rule-test"
               className={styles.input}
-              placeholder="Test a description"
+              placeholder="Paste a line from a statement, e.g. NETFLIX.COM 866-579-7172"
               value={test}
               onChange={(e) => setTest(e.target.value)}
-              aria-label="Test a description"
             />
             {testHit.map(([type, hit]) => (
               <span key={type} className={styles.hit}>
-                {type === "income" ? "As income" : "As expense"}:{" "}
-                <strong>{hit ? nameOf(hit.category) : "no match"}</strong>
+                {type === "income" ? "As income" : "As expense"}{" "}
+                <strong className={hit ? undefined : styles.miss}>{hit ? nameOf(hit.category) : "No match"}</strong>
               </span>
             ))}
           </div>
@@ -402,53 +423,12 @@ export function CategoriesPanel({ onSaved }: Props) {
       </div>
 
       <aside className={s.side}>
-        <section className={s.card} aria-label="Categories">
-          <h3>Categories ({cats.length})</h3>
-          <ul className={styles.catList}>
-            {cats.map((c) => (
-              <li key={c.id} className={styles.catRow}>
-                {editing?.id === c.id ? (
-                  <input
-                    autoFocus
-                    className={styles.cellInput}
-                    value={editing.name}
-                    aria-label={`Rename ${c.name}`}
-                    onChange={(e) => setEditing({ id: c.id, name: e.target.value })}
-                    onBlur={() => onRename(c.id, editing.name)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") onRename(c.id, editing.name);
-                      if (e.key === "Escape") setEditing(null);
-                    }}
-                  />
-                ) : (
-                  <button
-                    type="button"
-                    className={`${styles.link} ${styles.name}`}
-                    onClick={() => setEditing({ id: c.id, name: c.name })}
-                  >
-                    {c.name}
-                  </button>
-                )}
-                <select
-                  className={styles.select}
-                  value={c.kind}
-                  aria-label={`Type for ${c.name}`}
-                  onChange={(e) => commitCats(setCategoryKind(cats, c.id, e.target.value as Category["kind"]))}
-                >
-                  {Object.entries(KIND_LABEL).map(([k, l]) => (
-                    <option key={k} value={k}>
-                      {l}
-                    </option>
-                  ))}
-                </select>
-                <span className={styles.num}>{usage.get(c.id) ?? 0}</span>
-                <button type="button" className={styles.danger} onClick={() => onDeleteCat(c)} aria-label={`Delete ${c.name}`}>
-                  Delete
-                </button>
-              </li>
-            ))}
-          </ul>
-          <form className={styles.toolbar} onSubmit={onAddCategory}>
+        <section className={`${styles.card} ${s.grow}`} aria-label="Categories">
+          <div className={styles.cardHead}>
+            <h3>Categories</h3>
+            <span className={styles.sub}>{cats.length} total. Click a name to rename it.</span>
+          </div>
+          <form className={styles.addBar} onSubmit={onAddCategory} aria-label="New category">
             <input
               className={styles.input}
               placeholder="New category"
@@ -463,25 +443,76 @@ export function CategoriesPanel({ onSaved }: Props) {
               aria-label="New category type"
             >
               {Object.entries(KIND_LABEL).map(([k, l]) => (
-                <option key={k} value={k}>
-                  {l}
-                </option>
+                <option key={k} value={k}>{l}</option>
               ))}
             </select>
-            <button type="submit" className={styles.btn} disabled={!newCat.trim()}>
-              Add
-            </button>
+            <button type="submit" className={styles.btn} disabled={!newCat.trim()}>Add</button>
           </form>
-        </section>
-
-        <section className={`${s.card} ${s.grow}`} aria-label="How rules work">
-          <h3>How rules work</h3>
-          <ol className={s.steps}>
-            <li>Patterns are case-insensitive contains, or a simple glob with * and ?.</li>
-            <li>Match field can be description, merchant, or either. Disabled rules are skipped.</li>
-            <li>Earlier rules win. Category kind must fit the row (income / expense / either).</li>
-            <li>Apply only fills empty categories and clears Needs review — never overwrites your choice.</li>
-          </ol>
+          <div className={styles.tableWrap}>
+            <table className={styles.table}>
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Type</th>
+                  <th className={styles.num}>Rows</th>
+                  <th className={styles.actions}><span className="sr-only">Actions</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {groups.map((g) => {
+                  const list = cats.filter((c) => c.kind === g.kind);
+                  if (!list.length) return null;
+                  return [
+                    <tr key={`g-${g.kind}`} className={styles.groupRow}>
+                      <td colSpan={4}>{g.label} <span className={styles.count}>{list.length}</span></td>
+                    </tr>,
+                    ...list.map((c) => (
+                      <tr key={c.id}>
+                        <td>
+                          {editing?.id === c.id ? (
+                            <input
+                              autoFocus
+                              className={styles.cellInput}
+                              value={editing.name}
+                              aria-label={`Rename ${c.name}`}
+                              onChange={(e) => setEditing({ id: c.id, name: e.target.value })}
+                              onBlur={() => onRename(c.id, editing.name)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") onRename(c.id, editing.name);
+                                if (e.key === "Escape") setEditing(null);
+                              }}
+                            />
+                          ) : (
+                            <button type="button" className={styles.link} onClick={() => setEditing({ id: c.id, name: c.name })}>
+                              {c.name}
+                            </button>
+                          )}
+                        </td>
+                        <td>
+                          <select
+                            className={styles.selectGhost}
+                            value={c.kind}
+                            aria-label={`Type for ${c.name}`}
+                            onChange={(e) => commitCats(setCategoryKind(cats, c.id, e.target.value as Category["kind"]))}
+                          >
+                            {Object.entries(KIND_LABEL).map(([k, l]) => (
+                              <option key={k} value={k}>{l}</option>
+                            ))}
+                          </select>
+                        </td>
+                        <td className={styles.num}>{usage.get(c.id) ?? 0}</td>
+                        <td className={styles.actions}>
+                          <button type="button" className={styles.danger} onClick={() => onDeleteCat(c)} aria-label={`Delete ${c.name}`} title="Delete category">
+                            ✕
+                          </button>
+                        </td>
+                      </tr>
+                    )),
+                  ];
+                })}
+              </tbody>
+            </table>
+          </div>
         </section>
       </aside>
     </div>
