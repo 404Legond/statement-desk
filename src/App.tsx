@@ -138,7 +138,17 @@ export default function App() {
           globalQuery={searchQuery}
         />
       )}
-      {nav === "import" && <ImportPanel />}
+      {nav === "import" && (
+        <ImportPanel
+          onCommit={async (rows) => {
+            let iso = "";
+            for (const t of rows) iso = await saveTransaction(t);
+            applyLocal((prev) => [...rows, ...prev]);
+            if (iso) pulseSaved(iso);
+            setNav("ledger");
+          }}
+        />
+      )}
       {nav === "categories" && (
         <CategoriesPanel onSaved={pulseSaved} />
       )}
