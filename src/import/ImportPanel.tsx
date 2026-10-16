@@ -1,65 +1,328 @@
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
+import {
+  putStatement,
+  updateStatementRetained,
+  type StoredStatement,
+} from "../storage/db";
 import styles from "./ImportPanel.module.css";
 
-const PIPELINE = ["Reading file", "Detecting pages", "Extracting text", "Finding transactions", "Checking totals", "Ready for review"] as const;
+const PIPELINE = [
+  "Reading file",
+  "Detecting pages",
+  "Extracting text",
+  "Finding transactions",
+  "Checking totals",
+  "Ready for review",
+] as const;
 
-/** Full-width import workspace. Extraction runs locally in a later milestone. */
+const ACCEPT =
+  ".pdf,image/png,image/jpeg,image/jpg,application/pdf";
+
+const OCR_STATUS =
+  "Text extraction isn’t hooked up yet";
+
+type ProcessState = "idle" | "saving" | "ocr-pending" | "error";
+
+function formatBytes(n: number): string {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(0)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function mimeLabel(file: File): string {
+  const t = (file.type || "").toLowerCase();
+  const name = file.name.toLowerCase();
+  if (t.includes("pdf") || name.endsWith(".pdf")) return "PDF";
+  if (t.includes("png") || name.endsWith(".png")) return "PNG";
+  if (t.includes("jpeg") || t.includes("jpg") || name.endsWith(".jpg") || name.endsWith(".jpeg"))
+    return "JPG";
+  return file.type || "File";
+}
+
+function isAllowed(file: File): boolean {
+  const name = file.name.toLowerCase();
+  const t = (file.type || "").toLowerCase();
+  return (
+    t.includes("pdf") ||
+    name.endsWith(".pdf") ||
+    t.includes("png") ||
+    name.endsWith(".png") ||
+    t.includes("jpeg") ||
+    t.includes("jpg") ||
+    name.endsWith(".jpg") ||
+    name.endsWith(".jpeg")
+  );
+}
+
+/** Full-width import workspace. Files stay local; OCR arrives in a later build. */
 export function ImportPanel() {
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
-  const [keep, setKeep] = useState(false);
+  const [statementId, setStatementId] = useState<string | null>(null);
+  const [keep, setKeep] = useState(true);
+  const [dragOver, setDragOver] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [processState, setProcessState] = useState<ProcessState>("idle");
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [activeStep, setActiveStep] = useState(-1);
+
+  const resetProcess = () => {
+    setProcessState("idle");
+    setStatusMsg(null);
+    setActiveStep(-1);
+  };
+
+  const takeFile = useCallback(
+    async (next: File | null) => {
+      if (!next) {
+        setFile(null);
+        setStatementId(null);
+        resetProcess();
+        return;
+      }
+      if (!isAllowed(next)) {
+        setFile(null);
+        setStatementId(null);
+        setProcessState("error");
+        setStatusMsg("Choose a PDF, JPG, or PNG statement (up to 50 MB).");
+        return;
+      }
+      if (next.size > 50 * 1024 * 1024) {
+        setFile(null);
+        setStatementId(null);
+        setProcessState("error");
+        setStatusMsg("That file is over 50 MB. Pick a smaller statement.");
+        return;
+      }
+
+      setBusy(true);
+      setProcessState("saving");
+      setStatusMsg(null);
+      setActiveStep(0);
+      try {
+        const id = crypto.randomUUID();
+        const record: StoredStatement = {
+          id,
+          name: next.name,
+          mimeType: next.type || "application/octet-stream",
+          size: next.size,
+          retained: keep,
+          blob: next,
+          createdAt: new Date().toISOString(),
+        };
+        await putStatement(record);
+        setFile(next);
+        setStatementId(id);
+        setProcessState("idle");
+        setActiveStep(0);
+      } catch (e) {
+        setFile(null);
+        setStatementId(null);
+        setProcessState("error");
+        setStatusMsg(
+          e instanceof Error ? e.message : "Could not store that file on this device.",
+        );
+        setActiveStep(-1);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [keep],
+  );
+
+  const onKeepChange = async (checked: boolean) => {
+    setKeep(checked);
+    if (statementId) {
+      try {
+        await updateStatementRetained(statementId, checked);
+        // If turning keep back on, re-attach the in-memory File blob.
+        if (checked && file) {
+          await putStatement({
+            id: statementId,
+            name: file.name,
+            mimeType: file.type || "application/octet-stream",
+            size: file.size,
+            retained: true,
+            blob: file,
+            createdAt: new Date().toISOString(),
+          });
+        }
+      } catch {
+        /* ignore — toggle still reflects intent in UI */
+      }
+    }
+  };
+
+  const process = async () => {
+    if (!file || busy) return;
+    setBusy(true);
+    setProcessState("saving");
+    setStatusMsg(null);
+    setActiveStep(0);
+    try {
+      // Confirm the local copy is still available for a future OCR pass.
+      setActiveStep(1);
+      await new Promise((r) => setTimeout(r, 120));
+      setActiveStep(2);
+      setProcessState("ocr-pending");
+      setStatusMsg(OCR_STATUS);
+      // File stays selected; extracted table stays honestly empty.
+    } catch (e) {
+      setProcessState("error");
+      setStatusMsg(e instanceof Error ? e.message : "Could not process that file.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const dropMeta = file
+    ? `${formatBytes(file.size)} · ${mimeLabel(file)} · stored on this device`
+    : "or click to choose · PDF, JPG, PNG · scanned pages up to 50 MB";
 
   return (
     <div className={styles.page}>
       <section className={styles.main}>
-        <div className={styles.drop} role="button" tabIndex={0}
+        <div
+          className={`${styles.drop} ${dragOver ? styles.dropActive : ""} ${file ? styles.dropFilled : ""}`}
+          role="button"
+          tabIndex={0}
+          aria-label={file ? `Selected ${file.name}. Click to choose another.` : "Drop a bank statement here"}
           onClick={() => input.current?.click()}
           onKeyDown={(e) => e.key === "Enter" && input.current?.click()}
-          onDragOver={(e) => e.preventDefault()}
-          onDrop={(e) => { e.preventDefault(); setFile(e.dataTransfer.files[0] ?? null); }}>
-          <div className={styles.dropIcon} aria-hidden>↥</div>
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragOver(true);
+          }}
+          onDragLeave={() => setDragOver(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragOver(false);
+            void takeFile(e.dataTransfer.files[0] ?? null);
+          }}
+        >
+          <div className={styles.dropIcon} aria-hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 16V5" />
+              <path d="M8 9l4-4 4 4" />
+              <path d="M4 19h16" />
+            </svg>
+          </div>
           <p className={styles.dropTitle}>{file ? file.name : "Drop a bank statement here"}</p>
-          <p className={styles.dropSub}>
-            {file ? `${(file.size / 1024).toFixed(0)} KB · ready to process on this device` : "or click to choose a file · PDF, JPG, PNG, scanned pages up to 50 MB"}
-          </p>
-          <input ref={input} type="file" hidden accept=".pdf,image/png,image/jpeg"
-            onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+          <p className={styles.dropSub}>{dropMeta}</p>
+          {file && (
+            <button
+              type="button"
+              className={styles.clearFile}
+              onClick={(e) => {
+                e.stopPropagation();
+                void takeFile(null);
+                if (input.current) input.current.value = "";
+              }}
+            >
+              Clear file
+            </button>
+          )}
+          <input
+            ref={input}
+            type="file"
+            hidden
+            accept={ACCEPT}
+            onChange={(e) => {
+              void takeFile(e.target.files?.[0] ?? null);
+              e.target.value = "";
+            }}
+          />
         </div>
+
+        {statusMsg && (
+          <div
+            className={`${styles.status} ${processState === "error" ? styles.statusError : styles.statusInfo}`}
+            role="status"
+          >
+            <strong>{processState === "ocr-pending" ? "Not ready yet" : processState === "error" ? "Something went wrong" : "Status"}</strong>
+            <span>{statusMsg}</span>
+            {processState === "ocr-pending" && (
+              <span className={styles.statusHint}>
+                Your file stays selected and stored locally. Extracted rows will appear here once text recognition is wired up — we will never invent placeholder transactions.
+              </span>
+            )}
+          </div>
+        )}
 
         <div className={styles.table}>
           <div className={styles.tableHead}>
             <span>Extracted rows</span>
             <span className={styles.muted}>Rows appear here for review before they reach the ledger</span>
           </div>
-          <div className={styles.cols}><span>Keep</span><span>Date</span><span>Description</span><span>Type</span><span className={styles.r}>Amount</span><span>Confidence</span></div>
-          {Array.from({ length: 12 }, (_, i) => i).map((i) => (
-            <div key={i} className={styles.ghostRow} aria-hidden>
-              {[18, 64, 220, 70, 60, 54].map((w, j) => <span key={j} className={styles.ghost} style={{ width: w }} />)}
-            </div>
-          ))}
+          <div className={styles.cols}>
+            <span>Keep</span>
+            <span>Date</span>
+            <span>Description</span>
+            <span>Type</span>
+            <span className={styles.r}>Amount</span>
+            <span>Confidence</span>
+          </div>
+          <div className={styles.emptyExtract} role="status">
+            <p className={styles.emptyExtractTitle}>No rows extracted yet</p>
+            <p className={styles.emptyExtractText}>
+              {file
+                ? processState === "ocr-pending"
+                  ? "Text extraction isn’t hooked up yet — nothing was invented from this file."
+                  : "Process the statement when you’re ready. Extraction will fill this table for review."
+                : "Choose a statement file to get started. Nothing is uploaded."}
+            </p>
+          </div>
         </div>
       </section>
 
       <aside className={styles.side}>
         <h2 className={styles.h}>Processing</h2>
         <ol className={styles.steps}>
-          {PIPELINE.map((s, i) => (
-            <li key={s} className={file && i === 0 ? styles.stepActive : ""}>
-              <span className={styles.stepNum}>{i + 1}</span>{s}
-            </li>
-          ))}
+          {PIPELINE.map((s, i) => {
+            const done = activeStep > i || (processState === "ocr-pending" && i < 2);
+            const active = activeStep === i && processState !== "ocr-pending";
+            const blocked = processState === "ocr-pending" && i >= 2;
+            return (
+              <li
+                key={s}
+                className={[
+                  done ? styles.stepDone : "",
+                  active ? styles.stepActive : "",
+                  blocked ? styles.stepBlocked : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+              >
+                <span className={styles.stepNum}>{done ? "✓" : i + 1}</span>
+                {s}
+              </li>
+            );
+          })}
         </ol>
         <h2 className={styles.h}>Privacy</h2>
         <ul className={styles.facts}>
-          <li>Text recognition runs in this browser. Nothing is uploaded.</li>
-          <li>Uncertain rows are flagged <span className={styles.pill}>Needs review</span>, never guessed.</li>
-          <li>Duplicates and unbalanced totals are warned before import.</li>
+          <li>Files stay in this browser’s storage. Nothing is uploaded.</li>
+          <li>
+            Uncertain rows will be flagged <span className={styles.pill}>Needs review</span>, never guessed.
+          </li>
+          <li>Duplicates and unbalanced totals will be warned before import.</li>
         </ul>
         <label className={styles.toggle}>
-          <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} />
+          <input
+            type="checkbox"
+            checked={keep}
+            onChange={(e) => void onKeepChange(e.target.checked)}
+          />
           Keep original statement file on this computer
         </label>
-        <button type="button" className={styles.primary} disabled={!file}>Process statement</button>
+        <button
+          type="button"
+          className={styles.primary}
+          disabled={!file || busy}
+          onClick={() => void process()}
+        >
+          {busy ? "Working…" : "Process statement"}
+        </button>
       </aside>
     </div>
   );

@@ -14,9 +14,12 @@ type Props = {
   onImport?: () => void;
   /** Optional query from the shell search bar. */
   globalQuery?: string;
+  /** After manual Add, focus the new row's description cell. */
+  focusEditId?: string | null;
+  onFocusEditHandled?: () => void;
 };
 
-export function Workspace({ transactions, onAdd, onUpdate, onDelete, onMove, onImport, globalQuery = "" }: Props) {
+export function Workspace({ transactions, onAdd, onUpdate, onDelete, onMove, onImport, globalQuery = "", focusEditId = null, onFocusEditHandled }: Props) {
   const [query, setQuery] = useState(globalQuery);
   const [category, setCategory] = useState("");
   const [account, setAccount] = useState("");
@@ -63,6 +66,7 @@ export function Workspace({ transactions, onAdd, onUpdate, onDelete, onMove, onI
             <section key={type} className={styles.emptyPanel} aria-label={type === "income" ? "Income" : "Expenditures"}>
               <h2 className={styles.emptyTitle}>{type === "income" ? "Income" : "Expenditures"}</h2>
               <div className={styles.emptyBody}>
+                <div className={styles.emptyMark} aria-hidden>{type === "income" ? "↓" : "↑"}</div>
                 <p className={styles.emptyHead}>No transactions yet</p>
                 <p className={styles.emptyText}>
                   {type === "income"
@@ -116,7 +120,8 @@ export function Workspace({ transactions, onAdd, onUpdate, onDelete, onMove, onI
       <div className={styles.grid}>
         {(["income", "expenditure"] as const).map((type) => (
           <SpreadsheetColumn key={type} type={type} rows={type === "income" ? income : spend} sort={sort}
-            categories={categories} onAdd={() => onAdd(type)} onUpdate={onUpdate} onDelete={onDelete} onMove={onMove} />
+            categories={categories} onAdd={() => onAdd(type)} onUpdate={onUpdate} onDelete={onDelete} onMove={onMove}
+            focusEditId={focusEditId} onFocusEditHandled={onFocusEditHandled} />
         ))}
       </div>
 

@@ -141,7 +141,7 @@ export function Home({ transactions, onNavigate, onAdd }: Props) {
 
   if (isEmpty) {
     return (
-      <div className={styles.home}>
+      <div className={`${styles.home} ${styles.homeEmpty}`}>
         <header className={styles.hero}>
           <h1 className={styles.greeting}>{greetingFor()}!</h1>
           <p className={styles.subtitle}>Your private workspace — everything stays on this device.</p>
@@ -168,22 +168,72 @@ export function Home({ transactions, onNavigate, onAdd }: Props) {
           </ol>
         </section>
 
-        <div className={styles.insights}>
+        <div className={`${styles.insights} ${styles.insightsEmpty}`}>
           {[
-            { t: "Income vs spend", m: "Import a statement to see cash flow by month.", icon: "cashflow" },
-            { t: "For review", m: "Rows that need a category will queue up here.", icon: "review" },
-            { t: "Top spending", m: "Your biggest expense categories will show here.", icon: "categories" },
+            { t: "Income vs spend", m: "Cash flow by month will chart here after your first import.", icon: "cashflow", go: "import" as const },
+            { t: "For review", m: "Rows that need a category will queue here for a quick pass.", icon: "review", go: "ledger" as const },
+            { t: "Top spending", m: "Your biggest expense categories will rank here.", icon: "categories", go: "categories" as const },
+            { t: "Accounts", m: "Balances by account land here once statements are in.", icon: "ledger", go: "ledger" as const },
           ].map((w) => (
             <section key={w.t} className={`${styles.widget} ${styles.widgetEmpty}`}>
               <p className={styles.cardEyebrow}>{w.t}</p>
               <div className={styles.emptyPrompt}>
                 <span className={styles.emptyIcon} aria-hidden><TileIcon kind={w.icon} /></span>
                 <p>{w.m}</p>
-                <button type="button" className={styles.feedLink} onClick={() => onNavigate("import")}>Import statement</button>
+                <button type="button" className={styles.feedLink} onClick={() => onNavigate(w.go)}>
+                  {w.go === "import" ? "Import statement" : w.go === "categories" ? "Open categories" : "Open ledger"}
+                </button>
               </div>
             </section>
           ))}
         </div>
+
+        <div className={styles.emptyLower}>
+          <section className={styles.privacyBand} aria-labelledby="privacy-title">
+            <h2 id="privacy-title" className={styles.bandTitle}>Private by design</h2>
+            <ul className={styles.privacyList}>
+              <li>Statements never leave this browser — no login, no cloud sync, no analytics.</li>
+              <li>Text recognition, when ready, will run on-device from bundled assets only.</li>
+              <li>You can erase everything from this device at any time.</li>
+            </ul>
+          </section>
+          <section className={styles.quickBand} aria-label="Quick actions">
+            <h2 className={styles.bandTitle}>Quick actions</h2>
+            <div className={styles.quickGrid}>
+              {[
+                { label: "Import statement", hint: "PDF or image", id: "import" as const, icon: "import" },
+                { label: "Open ledger", hint: "Income & spend", id: "ledger" as const, icon: "ledger" },
+                { label: "Categories", hint: "Rules & labels", id: "categories" as const, icon: "categories" },
+                { label: "Export", hint: "When you have data", id: "export" as const, icon: "export" },
+              ].map((a) => (
+                <button key={a.id} type="button" className={styles.quickTile} onClick={() => onNavigate(a.id)}>
+                  <span className={styles.quickIcon} aria-hidden><TileIcon kind={a.icon} /></span>
+                  <span className={styles.quickLabel}>{a.label}</span>
+                  <span className={styles.quickHint}>{a.hint}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+        </div>
+
+        <section className={`${styles.widget} ${styles.recentEmpty}`} aria-labelledby="recent-empty-title">
+          <div className={styles.widgetHead}>
+            <p id="recent-empty-title" className={styles.cardEyebrow}>Recent transactions</p>
+            <button type="button" className={styles.feedLink} onClick={() => onNavigate("import")}>Import statement</button>
+          </div>
+          <table className={styles.recentTable}>
+            <thead>
+              <tr><th>Date</th><th>Description</th><th>Category</th><th>Account</th><th className={styles.num}>Amount</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td colSpan={5} className={styles.recentEmptyCell}>
+                  No transactions yet — import a statement or add income and expenses manually.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
       </div>
     );
   }

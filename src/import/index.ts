@@ -1,4 +1,4 @@
-/** Import pipeline stub — all stages must remain local. */
+/** Import pipeline — all stages remain local. */
 export type ImportStage =
   | "reading"
   | "pages"
@@ -6,3 +6,5 @@ export type ImportStage =
   | "transactions"
   | "totals"
   | "review";
+
+export { ImportPanel } from "./ImportPanel";

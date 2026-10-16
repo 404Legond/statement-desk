@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { Transaction, TransactionType } from "../types";
 import { formatAmount, formatDate, formatMoney } from "./format";
 import styles from "./SpreadsheetColumn.module.css";
@@ -16,6 +16,8 @@ type Props = {
   onUpdate: (t: Transaction) => void;
   onDelete: (ids: string[]) => void;
   onMove: (ids: string[]) => void;
+  focusEditId?: string | null;
+  onFocusEditHandled?: () => void;
 };
 
 function sortRows(rows: Transaction[], sort: SortKey) {
@@ -25,7 +27,7 @@ function sortRows(rows: Transaction[], sort: SortKey) {
   return r;
 }
 
-export function SpreadsheetColumn({ type, rows, sort, categories, onAdd, onUpdate, onDelete, onMove }: Props) {
+export function SpreadsheetColumn({ type, rows, sort, categories, onAdd, onUpdate, onDelete, onMove, focusEditId = null, onFocusEditHandled }: Props) {
   const isIncome = type === "income";
   const title = isIncome ? "Income" : "Expenditures";
   const sorted = useMemo(() => sortRows(rows, sort), [rows, sort]);
@@ -42,6 +44,15 @@ export function SpreadsheetColumn({ type, rows, sort, categories, onAdd, onUpdat
     setEditing({ id: row.id, field });
     setDraft(field === "amount" ? row.amount.toFixed(2) : String(row[field] ?? ""));
   };
+
+  useEffect(() => {
+    if (!focusEditId) return;
+    const row = rows.find((r) => r.id === focusEditId);
+    if (!row) return;
+    setEditing({ id: row.id, field: "description" });
+    setDraft(String(row.description ?? ""));
+    onFocusEditHandled?.();
+  }, [focusEditId, rows, onFocusEditHandled]);
 
   const commit = () => {
     if (!editing) return;
@@ -98,7 +109,7 @@ export function SpreadsheetColumn({ type, rows, sort, categories, onAdd, onUpdat
         : <span className={styles.cat}>{row.category || "—"}</span>;
     if (field === "description")
       content = (<>
-        <span className={styles.descText}>{row.description}</span>
+        <span className={styles.descText}>{row.description || <span className={styles.placeholder}>Description</span>}</span>
         {row.account && <span className={styles.acct}>{row.account}</span>}
       </>);
     return (

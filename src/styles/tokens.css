@@ -70,4 +70,17 @@
   --sd-space-4: 16px;
   --sd-space-5: 24px;
   --sd-space-6: 32px;
+  --sd-space-7: 40px;
+  --sd-space-8: 48px;
+
+  /* Control sizes (8pt grid) */
+  --sd-control-h-sm: 24px;
+  --sd-control-h: 32px;
+  --sd-control-h-lg: 40px;
+  --sd-row-h: 36px;
+
+  /* Focus + motion */
+  --sd-focus-ring: 0 0 0 2px var(--sd-surface), 0 0 0 4px var(--sd-link);
+  --sd-duration: 120ms;
+  --sd-ease: cubic-bezier(.2, 0, 0, 1);
 }

@@ -21,9 +21,12 @@ describe("empty DB — no demo data", () => {
   it("Home shows onboarding CTAs and no money figures", () => {
     const { container } = render(<Home transactions={[]} onNavigate={vi.fn()} onAdd={vi.fn()} />);
     expect(screen.getByText("Bring in your first statement")).toBeTruthy();
-    expect(screen.getByText("Import a statement to see cash flow by month.")).toBeTruthy();
+    expect(screen.getByText(/Cash flow by month will chart here/)).toBeTruthy();
     expect(container.textContent).not.toMatch(/\$\d/);
     expect(container.textContent).not.toMatch(/sample/i);
+    expect(screen.getByText("Private by design")).toBeTruthy();
+    expect(screen.getByText("Quick actions")).toBeTruthy();
+    expect(screen.getByText(/No transactions yet/)).toBeTruthy();
   });
   it("Home treats orphan blank Add-rows as empty (no charts / review queue)", () => {
     const blanks: Transaction[] = [
@@ -36,10 +39,11 @@ describe("empty DB — no demo data", () => {
     const { container } = render(<Home transactions={blanks} onNavigate={vi.fn()} onAdd={vi.fn()} />);
     expect(screen.getByText("Bring in your first statement")).toBeTruthy();
     expect(screen.queryByText("Activity feed")).toBeNull();
-    expect(screen.queryByText("Recent transactions")).toBeNull();
-    expect(screen.queryByText("For review")).toBeTruthy(); // empty-prompt eyebrow, not queue
+    // Empty shell may show a Recent transactions table frame — never live money rows
+    expect(screen.queryByText("For review")).toBeTruthy();
     expect(container.textContent).not.toMatch(/\$\d/);
     expect(container.textContent).not.toMatch(/All transactions look categorized/);
+    expect(container.textContent).not.toMatch(/Paycheck/);
   });
   it("Ledger shows two empty panels with CTAs", () => {
     render(<Workspace transactions={[]} onAdd={vi.fn()} onUpdate={vi.fn()} onDelete={vi.fn()} onMove={vi.fn()} onImport={vi.fn()} />);
