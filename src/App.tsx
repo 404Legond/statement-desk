@@ -121,7 +121,12 @@ export default function App() {
       reviewCount={transactions.filter((t) => t.needsReview).length}
       onImportClick={goImport}
       searchQuery={searchQuery}
-      onSearchChange={setSearchQuery}
+      onSearchChange={(q) => {
+        setSearchQuery(q);
+        // Global search filters the real Ledger; jump there when typing elsewhere.
+        if (q.trim() && nav !== "ledger") setNav("ledger");
+      }}
+      onAdd={handleAdd}
     >
       {nav === "home" && (
         <Home

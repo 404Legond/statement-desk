@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import styles from "./AppShell.module.css";
 
 type NavId = "home" | "ledger" | "import" | "categories" | "export";
@@ -14,6 +14,7 @@ type Props = {
   onImportClick?: () => void;
   searchQuery?: string;
   onSearchChange?: (q: string) => void;
+  onAdd?: (type: "income" | "expenditure") => void;
 };
 
 const TOP_NAV: { id: NavId | "create"; label: string; icon: "plus" | "home" }[] = [
@@ -33,8 +34,6 @@ function Icon({ name }: { name: string }) {
   switch (name) {
     case "plus":
       return <svg {...common} width={24} height={24}><circle cx="12" cy="12" r="9" strokeWidth={1.6} /><path d="M12 8v8M8 12h8" strokeWidth={2} /></svg>;
-    case "bookmark":
-      return <svg {...common}><path d="M7 4h10a1 1 0 0 1 1 1v15l-6-3.5L6 20V5a1 1 0 0 1 1-1z" /></svg>;
     case "home":
       return <svg {...common}><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></svg>;
     case "feed":
@@ -64,8 +63,31 @@ function Icon({ name }: { name: string }) {
 
 export function AppShell({
   active, onNavigate, savedLabel, savedRecently, savedOk = false, reviewCount = 0,
-  children, onImportClick, searchQuery = "", onSearchChange,
+  children, onImportClick, searchQuery = "", onSearchChange, onAdd,
 }: Props) {
+  const [createOpen, setCreateOpen] = useState(false);
+  const createRef = useRef<HTMLDivElement>(null);
+  const createBtnRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!createOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (createRef.current && !createRef.current.contains(e.target as Node)) setCreateOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { setCreateOpen(false); createBtnRef.current?.focus(); }
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    createRef.current?.querySelector<HTMLButtonElement>("[role=menuitem]")?.focus();
+    return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey); };
+  }, [createOpen]);
+  const runCreate = (fn: () => void) => { setCreateOpen(false); fn(); };
+  const CREATE_ITEMS: { label: string; icon: string; run: () => void }[] = [
+    { label: "Import statement", icon: "import", run: () => (onImportClick ? onImportClick() : onNavigate("import")) },
+    { label: "Add income", icon: "ledger", run: () => (onAdd ? onAdd("income") : onNavigate("ledger")) },
+    { label: "Add expense", icon: "ledger", run: () => (onAdd ? onAdd("expenditure") : onNavigate("ledger")) },
+    { label: "Export", icon: "export", run: () => onNavigate("export") },
+  ];
   const pageTitle =
     active === "home" ? "Home"
     : active === "ledger" ? "Ledger"
@@ -116,19 +138,52 @@ export function AppShell({
       <aside className={styles.sidebar} aria-label="Primary">
         <nav className={styles.navTop}>
           {TOP_NAV.map((item) => {
-            const isCreate = item.id === "create";
+            if (item.id === "create") {
+              return (
+                <div key="create" className={styles.createWrap} ref={createRef}>
+                  <button
+                    ref={createBtnRef}
+                    type="button"
+                    className={`${styles.navItem} ${styles.navCreate} ${createOpen ? styles.navItemActive : ""}`}
+                    aria-haspopup="menu"
+                    aria-expanded={createOpen}
+                    title="Create"
+                    onClick={() => setCreateOpen((o) => !o)}
+                  >
+                    <span className={styles.navIcon} aria-hidden><Icon name="plus" /></span>
+                    <span className={styles.navLabel}>Create</span>
+                  </button>
+                  {createOpen && (
+                    <div className={styles.createMenu} role="menu" aria-label="Create"
+                      onKeyDown={(e) => {
+                        if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+                        e.preventDefault();
+                        const items = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>("[role=menuitem]"));
+                        const i = items.indexOf(document.activeElement as HTMLButtonElement);
+                        const n = (i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+                        items[n]?.focus();
+                      }}>
+                      {CREATE_ITEMS.map((ci) => (
+                        <button key={ci.label} type="button" role="menuitem" className={styles.createItem}
+                          onClick={() => runCreate(ci.run)}>
+                          <span className={styles.createItemIcon} aria-hidden><Icon name={ci.icon} /></span>
+                          {ci.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            }
             const isActive = item.id === active;
             return (
               <button
                 key={item.id}
                 type="button"
-                className={`${styles.navItem} ${isActive ? styles.navItemActive : ""} ${isCreate ? styles.navCreate : ""}`}
+                className={`${styles.navItem} ${isActive ? styles.navItemActive : ""}`}
                 aria-current={isActive ? "page" : undefined}
                 title={item.label}
-                onClick={() => {
-                  if (isCreate) onImportClick?.();
-                  else if (item.id === "home") onNavigate("home");
-                }}
+                onClick={() => onNavigate("home")}
               >
                 <span className={styles.navIcon} aria-hidden><Icon name={item.icon} /></span>
                 <span className={styles.navLabel}>{item.label}</span>
