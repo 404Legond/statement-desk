@@ -265,6 +265,12 @@ function pdfEscape(s: string): string {
   return s.replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
 }
 
+function asBlobPart(bytes: Uint8Array): BlobPart {
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  return copy;
+}
+
 export function buildExport(
   format: ExportFormat,
   txns: Transaction[],
@@ -290,23 +296,17 @@ export function buildExport(
         }),
         filename: `statement-desk-backup-${stamp}.json`,
       };
-    case "xlsx": {
-      const bytes = toXlsx(txns);
+    case "xlsx":
       return {
-        blob: new Blob([bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)], {
+        blob: new Blob([asBlobPart(toXlsx(txns))], {
           type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         }),
         filename: `statement-desk-${stamp}.xlsx`,
       };
-    }
-    case "pdf": {
-      const bytes = toPdfSummary(txns);
+    case "pdf":
       return {
-        blob: new Blob([bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)], {
-          type: "application/pdf",
-        }),
+        blob: new Blob([asBlobPart(toPdfSummary(txns))], { type: "application/pdf" }),
         filename: `statement-desk-summary-${stamp}.pdf`,
       };
-    }
   }
 }
