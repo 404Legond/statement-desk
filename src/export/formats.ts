@@ -290,17 +290,23 @@ export function buildExport(
         }),
         filename: `statement-desk-backup-${stamp}.json`,
       };
-    case "xlsx":
+    case "xlsx": {
+      const bytes = toXlsx(txns);
       return {
-        blob: new Blob([toXlsx(txns)], {
+        blob: new Blob([bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)], {
           type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         }),
         filename: `statement-desk-${stamp}.xlsx`,
       };
-    case "pdf":
+    }
+    case "pdf": {
+      const bytes = toPdfSummary(txns);
       return {
-        blob: new Blob([toPdfSummary(txns)], { type: "application/pdf" }),
+        blob: new Blob([bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)], {
+          type: "application/pdf",
+        }),
         filename: `statement-desk-summary-${stamp}.pdf`,
       };
+    }
   }
 }
