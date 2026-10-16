@@ -1,5 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
-import type { AppMeta, CategorizationRule, Category, Transaction } from "../types";
+import type { AppMeta, Rule, Category, Transaction } from "../types";
 
 export type StoredStatement = {
   id: string;
@@ -28,7 +28,7 @@ interface StatementDeskDB extends DBSchema {
   };
   rules: {
     key: string;
-    value: CategorizationRule;
+    value: Rule;
   };
   meta: {
     key: string;

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { listTransactions } from "../storage/db";
-import type { CategorizationRule, Category, Transaction } from "../types";
+import type { Category, Rule, RuleMatchField, Transaction } from "../types";
 import s from "../styles/PanelPage.module.css";
 import styles from "./CategoriesPanel.module.css";
+import { STARTER_RULE_TEMPLATES } from "./defaults";
 import {
   addCategory,
   addRule,
@@ -23,18 +24,25 @@ const KIND_LABEL: Record<Category["kind"], string> = {
   either: "Either",
 };
 
+const FIELD_LABEL: Record<RuleMatchField, string> = {
+  any: "Any field",
+  description: "Description",
+  merchant: "Merchant",
+};
+
 type Props = { onSaved?: (iso: string) => void };
 
 /** Live categories + suggest-only rules. Never overwrites a set category. */
 export function CategoriesPanel({ onSaved }: Props) {
   const [cats, setCats] = useState<Category[]>([]);
-  const [rules, setRules] = useState<CategorizationRule[]>([]);
+  const [rules, setRules] = useState<Rule[]>([]);
   const [txs, setTxs] = useState<Transaction[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [newCat, setNewCat] = useState("");
   const [newKind, setNewKind] = useState<Category["kind"]>("expenditure");
-  const [newMatch, setNewMatch] = useState("");
+  const [newPattern, setNewPattern] = useState("");
+  const [newField, setNewField] = useState<RuleMatchField>("any");
   const [newRuleCat, setNewRuleCat] = useState("");
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
   const [test, setTest] = useState("");
@@ -58,6 +66,20 @@ export function CategoriesPanel({ onSaved }: Props) {
   }, [txs]);
   const uncategorized = usage.get("") ?? 0;
   const nameOf = (id: string) => cats.find((c) => c.id === id)?.name ?? "(deleted)";
+  const enabledCount = rules.filter((r) => r.enabled).length;
+
+  const unusedTemplates = useMemo(() => {
+    return STARTER_RULE_TEMPLATES.filter(
+      (t) =>
+        cats.some((c) => c.id === t.category) &&
+        !rules.some(
+          (r) =>
+            r.pattern.toLowerCase() === t.pattern.toLowerCase() &&
+            r.category === t.category &&
+            r.matchField === t.matchField,
+        ),
+    );
+  }, [cats, rules]);
 
   const run = useCallback(
     async (fn: () => Promise<string | void>) => {
@@ -77,7 +99,7 @@ export function CategoriesPanel({ onSaved }: Props) {
       setCats(next);
       return saveCategories(next);
     });
-  const commitRules = (next: CategorizationRule[]) =>
+  const commitRules = (next: Rule[]) =>
     run(async () => {
       setRules(next);
       return saveRules(next);
@@ -105,7 +127,7 @@ export function CategoriesPanel({ onSaved }: Props) {
 
   const onDeleteCat = (c: Category) => {
     const n = usage.get(c.id) ?? 0;
-    const rn = rules.filter((r) => r.categoryId === c.id).length;
+    const rn = rules.filter((r) => r.category === c.id).length;
     if (
       !window.confirm(
         `Delete "${c.name}"? ${n} row(s) become uncategorized and Needs review; ${rn} rule(s) are removed.`,
@@ -128,12 +150,22 @@ export function CategoriesPanel({ onSaved }: Props) {
   const onAddRule = (e: React.FormEvent) => {
     e.preventDefault();
     run(async () => {
-      const next = addRule(rules, cats, newMatch, newRuleCat);
+      const next = addRule(rules, cats, newPattern, newRuleCat, { matchField: newField });
       setRules(next);
-      setNewMatch("");
+      setNewPattern("");
       return saveRules(next);
     });
   };
+
+  const onAddTemplate = (t: (typeof STARTER_RULE_TEMPLATES)[number]) =>
+    run(async () => {
+      const next = addRule(rules, cats, t.pattern, t.category, {
+        matchField: t.matchField,
+        enabled: t.enabled,
+      });
+      setRules(next);
+      return saveRules(next);
+    });
 
   const onApply = () =>
     run(async () => {
@@ -165,7 +197,7 @@ export function CategoriesPanel({ onSaved }: Props) {
           type="button"
           className={styles.primary}
           onClick={onApply}
-          disabled={!ready || !uncategorized || !rules.length}
+          disabled={!ready || !uncategorized || !enabledCount}
         >
           Apply rules to {uncategorized} uncategorized
         </button>
@@ -191,7 +223,8 @@ export function CategoriesPanel({ onSaved }: Props) {
             <div className={s.empty}>
               <strong>No rules yet</strong>
               <p className={s.muted}>
-                Add a contains-match below (for example “NETFLIX” → Subscriptions). Nothing is guessed without a rule.
+                Add a pattern below (contains or glob like “UBER*” → Transportation). Nothing is guessed without a
+                rule.
               </p>
             </div>
           ) : (
@@ -200,33 +233,59 @@ export function CategoriesPanel({ onSaved }: Props) {
                 <thead>
                   <tr>
                     <th className={styles.num}>#</th>
-                    <th>Description contains</th>
+                    <th>On</th>
+                    <th>Pattern</th>
+                    <th>Match</th>
                     <th>Category</th>
                     <th />
                   </tr>
                 </thead>
                 <tbody>
                   {rules.map((r, i) => (
-                    <tr key={r.id}>
+                    <tr key={r.id} className={r.enabled ? undefined : styles.disabledRow}>
                       <td className={styles.num}>{i + 1}</td>
                       <td>
                         <input
+                          type="checkbox"
+                          checked={r.enabled}
+                          aria-label={`Enable rule ${i + 1}`}
+                          onChange={(e) => commitRules(updateRule(rules, r.id, { enabled: e.target.checked }))}
+                        />
+                      </td>
+                      <td>
+                        <input
                           className={styles.cellInput}
-                          defaultValue={r.match}
-                          aria-label={`Rule ${i + 1} text`}
+                          defaultValue={r.pattern}
+                          aria-label={`Rule ${i + 1} pattern`}
                           onBlur={(e) => {
                             const v = e.target.value.trim();
-                            if (v && v !== r.match) commitRules(updateRule(rules, r.id, { match: v }));
-                            else e.target.value = r.match;
+                            if (v && v !== r.pattern) commitRules(updateRule(rules, r.id, { pattern: v }));
+                            else e.target.value = r.pattern;
                           }}
                         />
                       </td>
                       <td>
                         <select
                           className={styles.select}
-                          value={r.categoryId}
+                          value={r.matchField}
+                          aria-label={`Rule ${i + 1} match field`}
+                          onChange={(e) =>
+                            commitRules(updateRule(rules, r.id, { matchField: e.target.value as RuleMatchField }))
+                          }
+                        >
+                          {(Object.keys(FIELD_LABEL) as RuleMatchField[]).map((k) => (
+                            <option key={k} value={k}>
+                              {FIELD_LABEL[k]}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td>
+                        <select
+                          className={styles.select}
+                          value={r.category}
                           aria-label={`Rule ${i + 1} category`}
-                          onChange={(e) => commitRules(updateRule(rules, r.id, { categoryId: e.target.value }))}
+                          onChange={(e) => commitRules(updateRule(rules, r.id, { category: e.target.value }))}
                         >
                           {cats.map((c) => (
                             <option key={c.id} value={c.id}>
@@ -273,11 +332,23 @@ export function CategoriesPanel({ onSaved }: Props) {
           <form className={styles.toolbar} onSubmit={onAddRule}>
             <input
               className={styles.input}
-              placeholder='Text, e.g. "NETFLIX"'
-              value={newMatch}
-              onChange={(e) => setNewMatch(e.target.value)}
-              aria-label="Rule text"
+              placeholder='Pattern, e.g. "NETFLIX" or "UBER*"'
+              value={newPattern}
+              onChange={(e) => setNewPattern(e.target.value)}
+              aria-label="Rule pattern"
             />
+            <select
+              className={styles.select}
+              value={newField}
+              onChange={(e) => setNewField(e.target.value as RuleMatchField)}
+              aria-label="Rule match field"
+            >
+              {(Object.keys(FIELD_LABEL) as RuleMatchField[]).map((k) => (
+                <option key={k} value={k}>
+                  {FIELD_LABEL[k]}
+                </option>
+              ))}
+            </select>
             <select
               className={styles.select}
               value={newRuleCat}
@@ -290,10 +361,26 @@ export function CategoriesPanel({ onSaved }: Props) {
                 </option>
               ))}
             </select>
-            <button type="submit" className={styles.btn} disabled={!newMatch.trim() || !newRuleCat}>
+            <button type="submit" className={styles.btn} disabled={!newPattern.trim() || !newRuleCat}>
               Add rule
             </button>
           </form>
+
+          {unusedTemplates.length > 0 && (
+            <div className={styles.templates} aria-label="Starter rule templates">
+              <span className={styles.templatesLabel}>Quick add:</span>
+              {unusedTemplates.map((t) => (
+                <button
+                  key={`${t.pattern}-${t.category}-${t.matchField}`}
+                  type="button"
+                  className={styles.chip}
+                  onClick={() => onAddTemplate(t)}
+                >
+                  {t.pattern} → {nameOf(t.category)}
+                </button>
+              ))}
+            </div>
+          )}
 
           <div className={styles.tester}>
             <input
@@ -306,7 +393,7 @@ export function CategoriesPanel({ onSaved }: Props) {
             {testHit.map(([type, hit]) => (
               <span key={type} className={styles.hit}>
                 {type === "income" ? "As income" : "As expense"}:{" "}
-                <strong>{hit ? nameOf(hit.categoryId) : "no match"}</strong>
+                <strong>{hit ? nameOf(hit.category) : "no match"}</strong>
               </span>
             ))}
           </div>
@@ -333,7 +420,11 @@ export function CategoriesPanel({ onSaved }: Props) {
                     }}
                   />
                 ) : (
-                  <button type="button" className={`${styles.link} ${styles.name}`} onClick={() => setEditing({ id: c.id, name: c.name })}>
+                  <button
+                    type="button"
+                    className={`${styles.link} ${styles.name}`}
+                    onClick={() => setEditing({ id: c.id, name: c.name })}
+                  >
                     {c.name}
                   </button>
                 )}
@@ -385,9 +476,10 @@ export function CategoriesPanel({ onSaved }: Props) {
         <section className={`${s.card} ${s.grow}`} aria-label="How rules work">
           <h3>How rules work</h3>
           <ol className={s.steps}>
-            <li>Rules match when the description contains the text (case-insensitive).</li>
+            <li>Patterns are case-insensitive contains, or a simple glob with * and ?.</li>
+            <li>Match field can be description, merchant, or either. Disabled rules are skipped.</li>
             <li>Earlier rules win. Category kind must fit the row (income / expense / either).</li>
-            <li>Apply only fills empty categories — never overwrites your choice.</li>
+            <li>Apply only fills empty categories and clears Needs review — never overwrites your choice.</li>
           </ol>
         </section>
       </aside>

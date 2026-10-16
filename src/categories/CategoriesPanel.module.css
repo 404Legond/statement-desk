@@ -58,3 +58,17 @@ button:disabled { opacity: 0.45; cursor: default; }
 .catRow { display: flex; align-items: center; gap: 8px; font-size: 13px; }
 .catRow .name { flex: 1; min-width: 0; font-weight: 500; }
 .kind { font-size: 11px; color: var(--sd-ink-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+
+.disabledRow { opacity: 0.55; }
+.disabledRow:hover { background: transparent; }
+.templates {
+  display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+  padding-top: 8px; border-top: 1px solid var(--sd-border);
+}
+.templatesLabel { font-size: 12px; color: var(--sd-ink-muted); font-weight: 600; }
+.chip {
+  font: inherit; font-size: 12px; height: 28px; padding: 0 10px;
+  border-radius: var(--sd-radius-pill); border: 1px solid var(--sd-border);
+  background: var(--sd-surface-muted); color: var(--sd-ink); cursor: pointer;
+}
+.chip:hover { border-color: var(--sd-border-strong); background: var(--sd-accent-soft); }
