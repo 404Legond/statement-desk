@@ -153,7 +153,7 @@ export default function App() {
         <div className="sd-page-pad"><CategoriesPanel /></div>
       )}
       {nav === "export" && (
-        <div className="sd-page-pad"><ExportPanel /></div>
+        <div className="sd-page-pad"><ExportPanel transactions={transactions} /></div>
       )}
     </AppShell>
   );
