@@ -35,6 +35,7 @@ export function SpreadsheetColumn({ type, rows, sort, categories, onAdd, onUpdat
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<{ id: string; field: Field } | null>(null);
   const [draft, setDraft] = useState("");
+  const [error, setError] = useState<string | null>(null);
   const { income: incTotal, expenditure: expTotal } = totals(rows);
   const total = isIncome ? incTotal : expTotal;
   const sel = [...selected].filter((id) => rows.some((r) => r.id === id));
@@ -56,8 +57,20 @@ export function SpreadsheetColumn({ type, rows, sort, categories, onAdd, onUpdat
     onFocusEditHandled?.();
   }, [focusEditId, rows, onFocusEditHandled]);
 
-  const commit = () => {
-    if (!editing) return;
+  const validate = (field: Field, v: string): string | null => {
+    if (field === "amount") return parseAmount(v) === null ? "Enter an amount like 1,234.50" : null;
+    if (field === "date") return isValidDate(v.trim()) ? null : "Enter a valid date (YYYY-MM-DD)";
+    return null;
+  };
+
+  const cancel = () => { setEditing(null); setError(null); };
+
+  /** Returns false (and keeps the cell open) when the draft is invalid. */
+  const commit = (): boolean => {
+    if (!editing) return true;
+    const err = validate(editing.field, draft);
+    if (err) { setError(err); return false; }
+    setError(null);
     const row = rows.find((r) => r.id === editing.id);
     if (row) {
       const next: Transaction = { ...row, updatedAt: new Date().toISOString() };
@@ -71,10 +84,11 @@ export function SpreadsheetColumn({ type, rows, sort, categories, onAdd, onUpdat
       if (JSON.stringify(next) !== JSON.stringify({ ...row, updatedAt: next.updatedAt })) onUpdate(next);
     }
     setEditing(null);
+    return true;
   };
 
   const step = (row: Transaction, field: Field, dRow: number, dCol: number) => {
-    commit();
+    if (!commit()) return;
     let ri = sorted.findIndex((r) => r.id === row.id) + dRow;
     let ci = FIELDS.indexOf(field) + dCol;
     if (ci >= FIELDS.length) { ci = 0; ri++; }
@@ -84,7 +98,7 @@ export function SpreadsheetColumn({ type, rows, sort, categories, onAdd, onUpdat
   };
 
   const onKey = (e: KeyboardEvent, row: Transaction, field: Field) => {
-    if (e.key === "Escape") { setEditing(null); return; }
+    if (e.key === "Escape") { e.preventDefault(); cancel(); return; }
     if (e.key === "Tab") { e.preventDefault(); step(row, field, 0, e.shiftKey ? -1 : 1); }
     else if (e.key === "Enter" || e.key === "ArrowDown") { e.preventDefault(); step(row, field, 1, 0); }
     else if (e.key === "ArrowUp") { e.preventDefault(); step(row, field, -1, 0); }
@@ -95,12 +109,16 @@ export function SpreadsheetColumn({ type, rows, sort, categories, onAdd, onUpdat
     const cls = field === "amount" ? styles.amount : field === "description" ? styles.desc : undefined;
     if (isEdit) {
       return (
-        <td className={`${cls ?? ""} ${styles.editing}`}>
+        <td className={`${cls ?? ""} ${styles.editing} ${error ? styles.invalidCell : ""}`}>
           <input autoFocus className={styles.cellInput} value={draft}
+            aria-label={`${field} for ${row.description || "row"}`}
+            aria-invalid={error ? "true" : undefined}
+            aria-describedby={error ? `err-${type}` : undefined}
             type={field === "date" ? "date" : "text"}
             list={field === "category" ? `cats-${type}` : undefined}
             inputMode={field === "amount" ? "decimal" : undefined}
-            onChange={(e) => setDraft(e.target.value)} onBlur={commit} onKeyDown={(e) => onKey(e, row, field)} />
+            onChange={(e) => { setDraft(e.target.value); if (error) setError(validate(field, e.target.value)); }}
+            onBlur={() => { if (!commit()) cancel(); }} onKeyDown={(e) => onKey(e, row, field)} />
         </td>
       );
     }
@@ -170,7 +188,20 @@ export function SpreadsheetColumn({ type, rows, sort, categories, onAdd, onUpdat
           </thead>
           <tbody>
             {sorted.length === 0 ? (
-              <tr><td colSpan={5} className={styles.empty}>No matching rows.</td></tr>
+              <tr><td colSpan={5} className={styles.empty}>
+                {rows.length === 0 ? (
+                  <div className={styles.emptyFilter}>
+                    <p className={styles.emptyFilterHead}>No {isIncome ? "income" : "expenditures"} yet</p>
+                    <p className={styles.emptyFilterText}>
+                      {isIncome ? "Deposits, refunds and transfers in" : "Purchases, bills and transfers out"} appear here after you import a statement or add a row.
+                      Click a cell or press Enter to edit; Tab moves across, Esc cancels.
+                    </p>
+                    <div className={styles.emptyFilterActions}>
+                      <button type="button" className={styles.emptyPrimary} onClick={onAdd}>Add {isIncome ? "income" : "expense"} row</button>
+                    </div>
+                  </div>
+                ) : "No rows match the current filter."}
+              </td></tr>
             ) : sorted.map((row) => (
               <tr key={row.id} className={`${row.needsReview ? styles.review : ""} ${selected.has(row.id) ? styles.selected : ""}`}>
                 <td><input type="checkbox" checked={selected.has(row.id)} onChange={() => toggle(row.id)} aria-label={`Select ${row.description}`} /></td>
@@ -180,6 +211,8 @@ export function SpreadsheetColumn({ type, rows, sort, categories, onAdd, onUpdat
           </tbody>
         </table>
       </div>
+
+      {error && <div id={`err-${type}`} role="alert" className={styles.errorBar}>{error} — press Esc to cancel.</div>}
 
       <footer className={styles.footer}>
         <span className={styles.footerLabel}>{title} total</span>

@@ -43,6 +43,12 @@ Skills order before any UI touch: **Professional UI designer → Software engine
 
 1. **Home** — left greeting → hub tiles → activity feed → quiet create pills → glance + accounts → insights → recent table.
 2. **Ledger** — dense dual register, sticky headers, amber needs-review, totals strip.
+   Flagship register rules (QBO bank register, Stripe Dashboard tables):
+   - 36px rows, 32px sticky header; money right-aligned, mono tabular numerals, no currency-symbol jitter.
+   - Inline edit in place: Enter/F2 opens, Tab/Shift+Tab across, Enter/↓ down, Esc cancels — never a modal for a single cell.
+   - Validate on commit: invalid cells stay open with `aria-invalid`, red inset ring and a one-line `role="alert"` message; never silently drop input.
+   - Totals computed in integer cents (`engine.totals`) and pinned in a footer strip; selection swaps header to bulk actions with a count.
+   - Empty state explains what belongs in the column plus one primary action; filtered-empty is a distinct, quieter message. No demo rows.
 3. **Import** — drop zone + review table + side rail; same card radius/shadow as Home.
 4. **Categories** — live rules table + apply; suggest-only (never overwrite set categories).
 5. **Export** — live CSV / XLSX / PDF / JSON / QB CSV downloads generated in-browser.
