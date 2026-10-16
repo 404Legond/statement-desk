@@ -75,6 +75,16 @@ export function AppShell({
   const [menuPos, setMenuPos] = useState<{ left: number; top: number }>({ left: 0, top: 0 });
   const [profileOpen, setProfileOpen] = useState(false);
   const profile = useProfile();
+  const searchRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (e.key !== "/" || t.closest("input,textarea,select,[contenteditable=true]")) return;
+      e.preventDefault(); searchRef.current?.focus();
+    };
+    document.addEventListener("keydown", k);
+    return () => document.removeEventListener("keydown", k);
+  }, []);
   const avatarText = initials(profile.displayName);
   useLayoutEffect(() => {
     if (!createOpen) return;
@@ -135,12 +145,14 @@ export function AppShell({
         <label className={styles.search}>
           <Icon name="search" />
           <input
+            ref={searchRef}
             type="search"
-            placeholder="Search transactions, merchants, categories…"
+            placeholder="Search transactions and merchants"
             value={searchQuery}
             onChange={(e) => onSearchChange?.(e.target.value)}
-            aria-label="Search"
+            aria-label="Search transactions"
           />
+          <kbd className={styles.kbd} aria-hidden>/</kbd>
         </label>
 
         <div className={styles.topbarRight}>
@@ -151,11 +163,10 @@ export function AppShell({
             <span className={styles.savedDot} aria-hidden />
             {savedLabel}
           </span>
-          <button type="button" className={styles.iconBtn} aria-label="Settings" title="Settings">
+          <span className={styles.topbarDivider} aria-hidden />
+          <button type="button" className={`${styles.iconBtn} ${profileOpen ? styles.iconBtnActive : ""}`}
+            aria-label="Settings" title="Settings" aria-haspopup="dialog" onClick={() => setProfileOpen(true)}>
             <Icon name="gear" />
-          </button>
-          <button type="button" className={styles.iconBtn} aria-label="Help" title="Help">
-            <Icon name="help" />
           </button>
           <button type="button" className={styles.avatar} onClick={() => setProfileOpen(true)}
             aria-label={profile.displayName ? `Profile: ${profile.displayName}` : "Set up profile"}

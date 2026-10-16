@@ -13,10 +13,12 @@
   grid-row: 1;
   z-index: 20;
   display: grid;
-  grid-template-columns: minmax(200px, 1fr) minmax(320px, 640px) minmax(200px, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 520px) minmax(0, 1fr);
   align-items: center;
-  gap: 16px;
-  padding: 0 20px 0 16px;
+  column-gap: var(--sd-space-5);
+  height: var(--sd-topbar-h);
+  box-sizing: border-box;
+  padding: 0 var(--sd-space-4);
   background: var(--sd-surface);
   border-bottom: 1px solid var(--sd-border);
 }
@@ -24,9 +26,10 @@
 .brandBlock {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--sd-space-2);
   justify-self: start;
   min-width: 0;
+  height: 100%;
 }
 
 .mark {
@@ -47,8 +50,10 @@
   gap: 6px;
   border: 0;
   background: transparent;
-  padding: 4px 6px;
+  height: 32px;
+  padding: 0 var(--sd-space-2);
   border-radius: var(--sd-radius-sm);
+  cursor: pointer;
   color: var(--sd-ink);
   min-width: 0;
 }
@@ -65,18 +70,21 @@
 .search {
   justify-self: center;
   width: 100%;
-  max-width: 640px;
+  max-width: 520px;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: 10px;
-  height: 42px;
-  padding: 0 18px;
-  background: var(--sd-surface);
+  gap: var(--sd-space-2);
+  height: 38px;
+  padding: 0 var(--sd-space-3) 0 14px;
+  background: var(--sd-bg);
   border: 1px solid var(--sd-border-strong);
   border-radius: var(--sd-radius-pill);
   color: var(--sd-ink-muted);
 }
+.search:hover { border-color: var(--sd-ink-muted); }
 .search:focus-within {
+  background: var(--sd-surface);
   border-color: var(--sd-link);
   box-shadow: 0 0 0 3px rgba(0, 119, 197, 0.15);
 }
@@ -94,10 +102,14 @@
 .topbarRight {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--sd-space-2);
   justify-self: end;
   flex-shrink: 0;
+  min-width: 0;
+  height: 100%;
 }
+.topbarDivider { width: 1px; height: 20px; background: var(--sd-border); margin: 0 var(--sd-space-1); }
+.kbd { margin-left: auto; flex: none; font: 500 11px/18px var(--sd-font); padding: 0 6px; border: 1px solid var(--sd-border); border-radius: 4px; color: var(--sd-ink-muted); background: var(--sd-surface); }
 
 .saved {
   display: inline-flex;
@@ -105,7 +117,7 @@
   gap: 6px;
   font-size: 12px;
   color: var(--sd-ink-muted);
-  margin-right: 8px;
+  padding: 0 var(--sd-space-2);
   white-space: nowrap;
 }
 .savedDot {
@@ -135,8 +147,9 @@
 .avatar {
   width: 32px;
   height: 32px;
-  margin-left: 4px;
+  margin-left: var(--sd-space-1);
   border-radius: 50%;
+  flex: none;
   background: var(--sd-navy-accent);
   color: #fff;
   font: 600 13px/32px var(--sd-font);
@@ -417,3 +430,6 @@
 button.avatar { border: 0; padding: 0; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
 button.avatar:hover { box-shadow: 0 0 0 3px var(--sd-accent-soft); }
 button.avatar:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(0,119,197,.35); }
+
+.iconBtn:focus-visible, .workspace:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(0,119,197,.35); }
+.iconBtnActive { background: var(--sd-bg); color: var(--sd-ink); }
