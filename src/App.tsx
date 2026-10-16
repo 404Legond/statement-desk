@@ -7,7 +7,10 @@ import { Workspace } from "./spreadsheet/Workspace";
 import {
   ensureSeeded,
   getLastSavedAt,
+  deleteTransaction,
   listTransactions,
+  putTransaction,
+  touchSaved,
 } from "./storage/db";
 import type { Transaction } from "./types";
 
@@ -57,14 +60,20 @@ export default function App() {
     return () => window.clearTimeout(t);
   }, []);
 
-  // Placeholder add-row until editable grid lands — keeps UI wired.
-  const handleAdd = useCallback(
-    async (type: Transaction["type"]) => {
-      // Intentionally no-op write until CRUD is implemented; pulse UX only.
-      void type;
-      void pulseSaved;
+  // Persist the diff after every grid edit (autosave). Storage role may replace this with a debounced saver.
+  const handleChange = useCallback(
+    async (next: Transaction[]) => {
+      const prev = transactions;
+      setTransactions(next);
+      const nextIds = new Set(next.map((t) => t.id));
+      const prevById = new Map(prev.map((t) => [t.id, t]));
+      await Promise.all([
+        ...next.filter((t) => prevById.get(t.id) !== t).map((t) => putTransaction(t)),
+        ...prev.filter((t) => !nextIds.has(t.id)).map((t) => deleteTransaction(t.id)),
+      ]);
+      pulseSaved(await touchSaved());
     },
-    [pulseSaved],
+    [transactions, pulseSaved],
   );
 
   return (
@@ -79,8 +88,7 @@ export default function App() {
       {nav === "ledger" && (
         <Workspace
           transactions={transactions}
-          onAddIncome={() => handleAdd("income")}
-          onAddExpenditure={() => handleAdd("expenditure")}
+          onChange={handleChange}
         />
       )}
       {nav === "import" && <ImportPanel />}

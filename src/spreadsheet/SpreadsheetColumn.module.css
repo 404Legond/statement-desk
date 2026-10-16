@@ -127,3 +127,7 @@
 .addRow:hover {
   text-decoration: underline;
 }
+
+.table td[role="gridcell"]:focus { outline: 2px solid currentColor; outline-offset: -2px; }
+.table td input:not([type="checkbox"]) { width: 100%; font: inherit; box-sizing: border-box; }
+.flag { font-size: 0.75em; font-weight: 600; color: #b45309; }

@@ -86,6 +86,11 @@ export async function putTransaction(t: Transaction): Promise<void> {
   await touchSaved();
 }
 
+export async function deleteTransaction(id: string): Promise<void> {
+  const db = await getDb();
+  await db.delete("transactions", id);
+}
+
 export async function touchSaved(): Promise<string> {
   const db = await getDb();
   const now = new Date().toISOString();

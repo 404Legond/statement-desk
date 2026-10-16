@@ -60,3 +60,6 @@
 .netNegative {
   color: var(--sd-expense);
 }
+
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 0; }
+.bulk { display: inline-flex; gap: 6px; align-items: center; margin-left: auto; }
