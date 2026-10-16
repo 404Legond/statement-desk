@@ -149,7 +149,13 @@ export function SpreadsheetColumn({ type, rows, sort, categories, onAdd, onUpdat
 
       <div className={styles.tableWrap}>
         <table className={styles.table}>
-          <colgroup><col style={{ width: 30 }} /><col style={{ width: 74 }} /><col /><col style={{ width: 128 }} /><col style={{ width: 96 }} /></colgroup>
+          <colgroup>
+            <col className={styles.colCheck} />
+            <col className={styles.colDate} />
+            <col className={styles.colDesc} />
+            <col className={styles.colCat} />
+            <col className={styles.colAmt} />
+          </colgroup>
           <thead>
             <tr>
               <th><input type="checkbox" aria-label={`Select all ${title}`}

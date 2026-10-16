@@ -1,11 +1,11 @@
-.workspace{display:flex;flex-direction:column;flex:1;min-height:0;padding:16px var(--sd-content-pad) 0;gap:8px;max-width:var(--sd-content-max);width:100%;margin:0 auto;box-sizing:border-box}
+.workspace{display:flex;flex-direction:column;flex:1;min-height:0;height:100%;padding:16px var(--sd-content-pad) 0;gap:12px;max-width:var(--sd-content-max);width:100%;margin:0 auto;box-sizing:border-box}
 .demoBar{display:flex;align-items:center;gap:10px;padding:8px 12px;background:var(--sd-accent-soft);border:1px solid #c5e8bc;border-radius:var(--sd-radius-sm);font-size:13px;color:var(--sd-ink-secondary)}
 .demoTag{font:600 10.5px/18px var(--sd-font);text-transform:uppercase;letter-spacing:.06em;padding:0 7px;border-radius:4px;background:#fff;color:var(--sd-accent-dark);border:1px solid #9fd394}
 .linkBtn{margin-left:auto;border:0;background:none;color:var(--sd-link);font-size:13px;padding:0 0 0 8px;font-weight:500}
 .linkBtn:hover{text-decoration:underline}
 .toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:0 0 4px}
 .toolbar select{height:var(--sd-control-h,32px);border:1px solid var(--sd-border);border-radius:var(--sd-radius-pill);background:#fff;padding:0 12px;font-size:13px;color:var(--sd-ink)}
-.search{display:flex;align-items:center;gap:8px;flex:1 1 260px;max-width:380px;height:var(--sd-control-h,32px);padding:0 12px;background:#fff;border:1px solid var(--sd-border);border-radius:var(--sd-radius-pill);color:var(--sd-ink-muted)}
+.search{display:flex;align-items:center;gap:8px;flex:1 1 280px;min-width:200px;max-width:420px;height:var(--sd-control-h,32px);padding:0 12px;background:#fff;border:1px solid var(--sd-border);border-radius:var(--sd-radius-pill);color:var(--sd-ink-muted)}
 .search:focus-within{border-color:var(--sd-link);box-shadow:var(--sd-focus-ring)}
 .search input{border:0;outline:0;flex:1;font-size:13px;background:transparent;color:var(--sd-ink)}
 .chip{height:var(--sd-control-h,32px);display:inline-flex;align-items:center;gap:6px;padding:0 12px;border:1px solid var(--sd-border);border-radius:var(--sd-radius-pill);background:#fff;font-size:13px;color:var(--sd-ink-secondary)}
