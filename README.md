@@ -1,32 +1,50 @@
-# React + TypeScript + Vite
+# Statement Desk
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Private, local-only web app that turns bank statements into an editable **Income | Expenditures** spreadsheet.
 
-Currently, two official plugins are available:
+No login. No cloud. No analytics. All data stays in your browser (IndexedDB).
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Quick start
 
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm install
+npm run dev
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Open the URL Vite prints (usually `http://localhost:5173`).
+
+```bash
+npm test          # Vitest
+npm run build     # production build
+npm run preview   # serve the build
+```
+
+## Privacy
+
+See [docs/PRIVACY.md](docs/PRIVACY.md). Statement data must never be sent to external hosts. OCR assets, when added, will be bundled in-repo and loaded same-origin only.
+
+## Product
+
+Full brief: [docs/PRODUCT.md](docs/PRODUCT.md). Handoff / roles: [docs/HANDOFF.md](docs/HANDOFF.md).
+
+## Planned CLI
+
+Local commands (not shipped yet):
+
+```bash
+statement-desk export --format csv --out ./ledger.csv
+statement-desk export --format json --out ./backup.json
+statement-desk import-backup ./backup.json
+```
+
+Exports will write files on disk only—no network.
+
+## Stack
+
+- Vite + React + TypeScript
+- CSS modules + design tokens (`src/styles/tokens.css`)
+- IndexedDB via [`idb`](https://github.com/jakearchibald/idb)
+
+## License
+
+Private repository. All rights reserved unless otherwise noted.

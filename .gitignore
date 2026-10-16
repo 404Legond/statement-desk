@@ -4,3 +4,12 @@ dist
 *.local
 .env
 .env.*
+
+# Local / secrets
+.env
+.env.*
+!.env.example
+*.pem
+
+# OS
+Thumbs.db

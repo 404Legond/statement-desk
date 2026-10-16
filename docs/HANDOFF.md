@@ -14,7 +14,7 @@ Scaffold only. Vite + React + TypeScript app shell with:
 - Empty Income | Expenditures spreadsheet with live totals placeholders
 - IndexedDB storage stub (`idb`)
 - Import / categories / export module stubs
-- Product docs, privacy policy, README, Vitest placeholder, GitHub Actions CI
+- Product docs, privacy policy, README, Vitest placeholder, CI example in docs/examples/github-actions-ci.yml (push requires workflow scope)
 
 **Not built yet:** OCR/extraction pipeline, review screen, cell editing/keyboard nav, rules engine, real exports, CLI, encrypted backups, erase-all UI.
 
