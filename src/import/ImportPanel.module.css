@@ -542,3 +542,21 @@
   justify-content: flex-end;
   gap: var(--sd-space-2);
 }
+
+/* swarm lead polish — tokens only */
+.chip {
+  display: inline-flex; align-items: center; height: var(--sd-control-h-sm);
+  padding: 0 var(--sd-space-2); border-radius: var(--sd-radius-pill);
+  font-size: var(--sd-text-xs); font-weight: 600;
+}
+.chipErr { background: var(--sd-danger-bg, var(--sd-expense-bg)); color: var(--sd-danger); }
+.totals { color: var(--sd-ink-muted); font-size: var(--sd-text-xs); }
+.totals b { color: var(--sd-ink); font-weight: 600; }
+.dataRow:hover { background: var(--sd-hover-bg); }
+.dataRow:focus-within { background: var(--sd-selected-bg); }
+.descInput[aria-invalid="true"] { border-color: var(--sd-border-invalid); background: var(--sd-surface); }
+.kbd { margin: 0; font-size: var(--sd-text-xs); color: var(--sd-ink-muted); line-height: var(--sd-leading); }
+.kbd kbd {
+  font: 500 var(--sd-text-xs)/1 var(--sd-font-mono); padding: 2px var(--sd-space-1);
+  border: 1px solid var(--sd-border); border-bottom-width: 2px; border-radius: 4px; background: var(--sd-surface-muted);
+}

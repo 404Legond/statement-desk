@@ -50,3 +50,11 @@ Skills order before any UI touch: **Professional UI designer → Software engine
 ## Ship bar
 
 `npm test` + `npm run build` green. Smoke: Home, Ledger, Import, Categories, Export, Create menu, Settings open/save/close, `/` focuses search, sidebar nav. No unsolicited screenshot spam to owner.
+
+## Import — craft rules (swarm research: Clatri, Bankflow, LibreFolio, Plaid/YNAB file import)
+
+1. **Staged, never one-shot.** Select → Extract → Review → Confirm is always visible; nothing reaches the ledger without an explicit Confirm of a reviewed set.
+2. **Exact duplicates excluded by default.** Matching date·amount·type·description rows are flagged, washed amber, and unchecked; the user can force-keep. Bulk "Keep non-duplicates / All / None" beats row-by-row clicking.
+3. **Validate inline, block confirm.** Date, description and amount are editable in the review grid; bad cells get `aria-invalid` red borders while typing and revert on blur; a kept row with a blank description blocks Confirm with a visible count. Confirm opens a summary dialog (kept / duplicates / local-only).
+4. **Privacy is a fact sheet, not a badge.** Rail states what is processed, where it lives (IndexedDB) and whether it leaves the device (never), next to the keep-original toggle.
+5. **Honest density.** Empty/zero states explain the next step and checklist; review shows kept counts and in/out totals in whole cents — never sample rows or fake money. Keyboard: Ctrl/⌘+Enter advances the stage.

@@ -7,7 +7,7 @@ import {
   type StoredStatement,
 } from "../storage/db";
 import type { Transaction } from "../types";
-import { parseAmount } from "../spreadsheet/engine";
+import { isValidDate, parseAmount } from "../spreadsheet/engine";
 import styles from "./ImportPanel.module.css";
 import {
   candidatesFromText,
@@ -97,6 +97,25 @@ export function ImportPanel() {
 
   const keptCount = useMemo(() => candidates.filter((c) => c.keep).length, [candidates]);
   const dupCount = useMemo(() => candidates.filter((c) => c.duplicate).length, [candidates]);
+  const keptTotals = useMemo(() => {
+    let inc = 0;
+    let exp = 0;
+    for (const c of candidates) {
+      if (!c.keep) continue;
+      const cents = Math.round(c.amount * 100);
+      if (c.type === "income") inc += cents;
+      else exp += cents;
+    }
+    return { inc, exp };
+  }, [candidates]);
+  const blankKept = useMemo(
+    () => candidates.filter((c) => c.keep && !c.description.trim()).length,
+    [candidates],
+  );
+  const setAllKeep = (mode: "all" | "none" | "nondup") =>
+    setCandidates((prev) =>
+      prev.map((x) => ({ ...x, keep: mode === "all" ? true : mode === "none" ? false : !x.duplicate })),
+    );
   const visible = useMemo(() => {
     if (reviewFilter === "kept") return candidates.filter((c) => c.keep);
     if (reviewFilter === "duplicates") return candidates.filter((c) => c.duplicate);
@@ -307,7 +326,7 @@ export function ImportPanel() {
     }
     if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && file && !busy && processState !== "confirmed") {
       e.preventDefault();
-      if (candidates.length && keptCount) setPendingConfirm(true);
+      if (candidates.length && keptCount && !blankKept) setPendingConfirm(true);
       else void process();
     }
   };
@@ -484,6 +503,26 @@ export function ImportPanel() {
                   <strong className={styles.mono}>{dupCount}</strong> duplicates
                 </span>
               </div>
+              <span className={styles.totals} aria-live="polite">
+                In <b className="sd-num">{(keptTotals.inc / 100).toFixed(2)}</b> · Out{" "}
+                <b className="sd-num">{(keptTotals.exp / 100).toFixed(2)}</b>
+              </span>
+              {blankKept > 0 && (
+                <span className={`${styles.chip} ${styles.chipErr}`} role="alert">
+                  {blankKept} kept row{blankKept === 1 ? "" : "s"} missing a description
+                </span>
+              )}
+              <div className={styles.filterBar} role="group" aria-label="Bulk keep">
+                <button type="button" className={styles.filterBtn} disabled={processState === "confirmed"} onClick={() => setAllKeep("nondup")}>
+                  Keep non-duplicates
+                </button>
+                <button type="button" className={styles.filterBtn} disabled={processState === "confirmed"} onClick={() => setAllKeep("all")}>
+                  Keep all
+                </button>
+                <button type="button" className={styles.filterBtn} disabled={processState === "confirmed"} onClick={() => setAllKeep("none")}>
+                  Clear
+                </button>
+              </div>
               <div className={styles.filterBar} role="group" aria-label="Filter review rows">
                 {(
                   [
@@ -529,12 +568,28 @@ export function ImportPanel() {
                     aria-label={`Keep ${r.description}`}
                   />
                 </label>
-                <span className={styles.dateCell}>{r.date}</span>
+                <input
+                  key={`${r.key}-d-${r.date}`}
+                  className={`${styles.descInput} ${styles.dateCell}`}
+                  defaultValue={r.date}
+                  disabled={processState === "confirmed"}
+                  aria-label={`Date for ${r.description}`}
+                  title="YYYY-MM-DD"
+                  onChange={(e) => {
+                    e.currentTarget.setAttribute("aria-invalid", isValidDate(e.currentTarget.value.trim()) ? "false" : "true");
+                  }}
+                  onBlur={(e) => {
+                    const v = e.currentTarget.value.trim();
+                    if (!isValidDate(v)) { e.currentTarget.value = r.date; e.currentTarget.setAttribute("aria-invalid", "false"); return; }
+                    setCandidates((prev) => prev.map((x) => (x.key === r.key ? { ...x, date: v } : x)));
+                  }}
+                />
                 <input
                   className={styles.descInput}
                   value={r.description}
                   disabled={processState === "confirmed"}
                   aria-label={`Description for ${r.date}`}
+                  aria-invalid={r.keep && !r.description.trim() ? true : undefined}
                   onChange={(e) => {
                     const v = e.target.value;
                     editRow(r.key, (x) => ({ ...x, description: v }));
@@ -663,13 +718,18 @@ export function ImportPanel() {
         <button
           type="button"
           className={styles.secondary}
-          disabled={!keptCount || busy || processState === "confirmed"}
+          disabled={!keptCount || busy || blankKept > 0 || processState === "confirmed"}
+          aria-keyshortcuts="Control+Enter Meta+Enter"
           onClick={() => setPendingConfirm(true)}
         >
           {processState === "confirmed"
             ? `Confirmed ${confirmedCount} to ledger`
             : `Confirm ${keptCount || ""} to ledger`.replace(/\s+/g, " ").trim()}
         </button>
+        <p className={styles.kbd}>
+          <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>Enter</kbd> processes, then confirms · <kbd>Esc</kbd> cancels.
+          Invalid dates or amounts revert on blur.
+        </p>
       </aside>
 
       {pendingConfirm ? (

@@ -59,3 +59,32 @@ describe("ImportPanel — guided local import", () => {
     expect(confirm.disabled).toBe(true);
   });
 });
+
+describe("ImportPanel — review bulk + validation", () => {
+  it("bulk keep, totals, and blank description blocks confirm", async () => {
+    const mod = await import("../import/extractPdfText");
+    (mod.candidatesFromText as unknown as ReturnType<typeof vi.fn>).mockReturnValueOnce([
+      { key: "a", date: "2026-10-01", description: "Coffee", amount: 4.5, type: "expenditure", confidence: "low", keep: true },
+      { key: "b", date: "2026-10-02", description: "Pay", amount: 100, type: "income", confidence: "low", keep: false, duplicate: true },
+    ]);
+    render(<ImportPanel />);
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File(["%PDF"], "s.pdf", { type: "application/pdf" });
+    Object.defineProperty(file, "arrayBuffer", { value: async () => new ArrayBuffer(4) });
+    fireEvent.change(input, { target: { files: [file] } });
+    const btn = (await screen.findByRole("button", { name: /Process statement/i })) as HTMLButtonElement;
+    await waitFor(() => expect(btn.disabled).toBe(false));
+    fireEvent.click(btn);
+    await screen.findByRole("button", { name: "Keep all" });
+    fireEvent.click(screen.getByRole("button", { name: "Keep all" }));
+    expect(document.body.textContent).toMatch(/In 100\.00 · Out 4\.50/);
+    const desc = screen.getByLabelText("Description for 2026-10-01") as HTMLInputElement;
+    fireEvent.change(desc, { target: { value: " " } });
+    expect(screen.getByText(/missing a description/)).toBeTruthy();
+    const confirm = screen.getByRole("button", { name: /to ledger/i }) as HTMLButtonElement;
+    expect(confirm.disabled).toBe(true);
+    const date = screen.getByLabelText("Date for Pay") as HTMLInputElement;
+    fireEvent.change(date, { target: { value: "13/45" } });
+    expect(date.getAttribute("aria-invalid")).toBe("true");
+  });
+});
