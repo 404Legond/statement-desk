@@ -143,45 +143,49 @@
   text-align: center;
 }
 
-/* ── Slim icon sidebar — 96px, never truncate ─────────── */
+/* ── Pro sidebar — 208px horizontal nav (modern QBO craft) ─ */
 .sidebar {
   grid-column: 1;
   grid-row: 2;
   display: flex;
   flex-direction: column;
+  width: var(--sd-sidebar-w);
   background: var(--sd-nav-bg);
   border-right: 1px solid var(--sd-border);
-  padding: 10px 0 12px;
+  padding: 12px 0 12px;
   overflow-y: auto;
   overflow-x: hidden;
 }
 
-.navTop, .navPinned {
+.navTop,
+.navPinned {
   display: flex;
   flex-direction: column;
   align-items: stretch;
   gap: 2px;
-  padding: 0 10px;
+  padding: 0 12px;
 }
 
 .navItem {
   position: relative;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
-  justify-content: center;
-  gap: 5px;
+  justify-content: flex-start;
+  gap: 12px;
   width: 100%;
-  min-height: 60px;
-  padding: 8px 4px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0 12px;
   border: 0;
-  border-radius: 10px;
+  border-radius: 8px;
   background: transparent;
   color: var(--sd-ink-secondary);
-  font-size: 11px;
+  font-size: 14px;
   font-weight: 500;
   line-height: 1.2;
-  text-align: center;
+  text-align: left;
+  box-sizing: border-box;
 }
 .navItem:hover:not(:disabled) {
   background: #f0f1f3;
@@ -192,7 +196,7 @@
   cursor: default;
 }
 
-/* Soft active — light wash + left accent bar like modern QBO */
+/* Soft active — full-row wash + 3px accent flush inside radius (never clips) */
 .navItemActive,
 .navItemActive:hover:not(:disabled) {
   background: #e8f1fb;
@@ -202,34 +206,71 @@
 .navItemActive::before {
   content: "";
   position: absolute;
-  left: -10px;
-  top: 12px;
-  bottom: 12px;
+  left: 0;
+  top: 0;
+  bottom: 0;
   width: 3px;
-  border-radius: 0 2px 2px 0;
+  border-radius: 8px 0 0 8px;
   background: var(--sd-link);
+  pointer-events: none;
 }
 
+/* Create — soft-filled green CTA (not a dock +) */
+.createWrap {
+  position: relative;
+  margin-bottom: 8px;
+}
 .navCreate {
-  margin-bottom: 4px;
-}
-.navCreate .navIcon {
-  color: var(--sd-accent);
-}
-.navCreate .navIcon svg {
-  width: 24px;
-  height: 24px;
+  height: 44px;
+  min-height: 44px;
+  margin-bottom: 0;
+  border: 1px solid var(--sd-accent);
+  background: var(--sd-accent-soft);
+  color: var(--sd-accent-dark);
+  font-weight: 600;
+  gap: 10px;
+  box-shadow: none;
 }
 .navCreate:hover:not(:disabled) {
-  background: var(--sd-accent-soft);
+  background: #dcefd8;
+  border-color: var(--sd-accent-hover);
+  color: var(--sd-accent-dark);
+}
+.navCreate .navIcon {
+  color: var(--sd-accent-dark);
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+}
+.navCreate .navIcon svg {
+  width: 22px;
+  height: 22px;
 }
 .navCreate .navLabel {
   font-weight: 600;
-  color: var(--sd-ink);
+  color: inherit;
+  justify-content: flex-start;
+}
+.navCreate.navItemActive,
+.navCreate.navItemActive:hover:not(:disabled) {
+  background: #dcefd8;
+  color: var(--sd-accent-dark);
+  border-color: var(--sd-accent-hover);
+}
+.navCreate.navItemActive::before {
+  background: var(--sd-accent);
+  border-radius: 8px 0 0 8px;
+  top: 0;
+  bottom: 0;
 }
 
 .navIcon {
   display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
   color: inherit;
 }
 .navIcon svg {
@@ -240,65 +281,80 @@
 .navLabel {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 3px;
-  max-width: 100%;
+  justify-content: flex-start;
+  gap: 0;
+  flex: 1;
+  min-width: 0;
+  max-width: none;
   white-space: nowrap;
-  overflow: visible;
+  overflow: hidden;
+  text-overflow: ellipsis;
   letter-spacing: 0.01em;
+  text-align: left;
 }
 
 .pinnedLabel {
-  margin: 16px 10px 6px;
-  padding: 0 2px;
-  font-size: 10px;
+  margin: 20px 12px 6px;
+  padding: 0 12px;
+  font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--sd-ink-muted);
-  text-align: center;
+  text-align: left;
+  line-height: 1.2;
 }
 
 .pinDot {
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   color: #fff;
   flex-shrink: 0;
 }
-.pinDot svg { width: 14px; height: 14px; }
+.pinDot svg { width: 13px; height: 13px; stroke-width: 2; }
 .tone_green { background: var(--sd-icon-green); }
 .tone_teal { background: var(--sd-icon-teal); }
 .tone_navy { background: var(--sd-icon-navy); }
 .tone_blue { background: var(--sd-icon-blue); }
 
 .navBadge {
-  display: inline-block;
-  min-width: 16px;
-  padding: 0 4px;
-  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: auto;
+  flex-shrink: 0;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 9px;
   background: #f7b500;
   color: #3a2a00;
-  font: 700 9px/14px var(--sd-font);
+  font: 700 11px/18px var(--sd-font);
+  letter-spacing: 0;
 }
 
 .sidebarFoot {
   margin-top: auto;
-  padding: 10px 10px 0;
+  padding: 14px 24px 8px;
   border-top: 1px solid var(--sd-border);
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 .privacyHint {
-  margin: 6px 0 0;
-  font-size: 10px;
+  margin: 0;
+  font-size: 11px;
   line-height: 1.35;
   color: var(--sd-ink-muted);
-  text-align: center;
+  text-align: left;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* ── Main content ────────────────────────────────────── */
@@ -333,10 +389,7 @@
   letter-spacing: -0.01em;
 }
 
-/* Create popover */
-.createWrap { position: relative; }
-.navCreate.navItemActive { background: var(--sd-accent-soft); color: var(--sd-ink); }
-.navCreate.navItemActive::before { background: var(--sd-accent); }
+/* Create popover + focus */
 .navItem:focus-visible,
 .createItem:focus-visible { outline: none; box-shadow: var(--sd-focus-ring, 0 0 0 3px rgba(0,119,197,.35)); }
 .createMenu {

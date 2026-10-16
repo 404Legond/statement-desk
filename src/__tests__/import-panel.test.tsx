@@ -34,6 +34,7 @@ describe("ImportPanel — real file, honest OCR gate", () => {
     render(<ImportPanel />);
     const input = document.querySelector('input[type="file"]') as HTMLInputElement;
     const file = new File(["%PDF-fake"], "chase-oct.pdf", { type: "application/pdf" });
+    // jsdom File may lack arrayBuffer; ImportPanel reads bytes via it.
     if (typeof file.arrayBuffer !== "function") {
       Object.defineProperty(file, "arrayBuffer", {
         value: async () => new TextEncoder().encode("%PDF-fake").buffer,
