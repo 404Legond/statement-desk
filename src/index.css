@@ -45,5 +45,9 @@ a {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 12px 24px 32px;
+  padding: 16px var(--sd-content-pad) 32px;
+  max-width: var(--sd-content-max);
+  width: 100%;
+  margin: 0 auto;
+  box-sizing: border-box;
 }

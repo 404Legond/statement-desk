@@ -43,6 +43,27 @@ function Svg({ d, size = 18 }: { d: string; size?: number }) {
   );
 }
 
+/** Distinct geometric icons — not identical candy-circle glyphs */
+function TileIcon({ kind }: { kind: string }) {
+  const s = { width: 20, height: 20, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
+  switch (kind) {
+    case "ledger":
+      return <svg {...s}><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M8 8h8M8 12h8M8 16h5" /></svg>;
+    case "import":
+      return <svg {...s}><path d="M12 3v11" /><path d="M8 10l4 4 4-4" /><rect x="4" y="17" width="16" height="4" rx="1" /></svg>;
+    case "categories":
+      return <svg {...s}><rect x="3" y="3" width="8" height="8" rx="1.5" /><rect x="13" y="3" width="8" height="8" rx="1.5" /><rect x="3" y="13" width="8" height="8" rx="1.5" /><rect x="13" y="13" width="8" height="8" rx="1.5" /></svg>;
+    case "export":
+      return <svg {...s}><path d="M12 21V10" /><path d="M8 14l4-4 4 4" /><rect x="4" y="3" width="16" height="4" rx="1" /></svg>;
+    case "review":
+      return <svg {...s}><path d="M12 9v4M12 17h.01" /><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" /></svg>;
+    case "cashflow":
+      return <svg {...s}><path d="M4 18V6" /><path d="M4 18h14" /><path d="M7 14l3-3 2 2 5-5" /><path d="M14 8h3v3" /></svg>;
+    default:
+      return null;
+  }
+}
+
 export function Home({ transactions, onNavigate, onAdd, onClearDemo }: Props) {
   const stats = useMemo(() => {
     const income = transactions.filter((t) => t.type === "income").reduce((s, t) => s + t.amount, 0);
@@ -92,43 +113,39 @@ export function Home({ transactions, onNavigate, onAdd, onClearDemo }: Props) {
       .sort((a, b) => a.name.localeCompare(b.name));
 
     return {
-      recent, reviewQueue, months, monthMax, topCats, catMax, income, spend, net, reviewCount: review.length, reviewAmt, accounts, hasDemo: transactions.some((t) => t.demo) };
+      recent, reviewQueue, months, monthMax, topCats, catMax, income, spend, net,
+      reviewCount: review.length, reviewAmt, accounts, hasDemo: transactions.some((t) => t.demo),
+    };
   }, [transactions]);
 
   const carousel = [
-    { id: "ledger" as const, label: "Ledger", tone: "green", path: "M4 6h16M4 12h16M4 18h10" },
-    { id: "import" as const, label: "Import statement", tone: "teal", path: "M12 3v12M8 11l4 4 4-4M4 19h16" },
-    { id: "categories" as const, label: "Categories", tone: "navy", path: "M4 6h16M4 12h10M4 18h14" },
-    { id: "export" as const, label: "Export", tone: "blue", path: "M12 21V9M8 13l4-4 4 4M4 5h16" },
-    { id: "ledger" as const, label: "Needs review", tone: "amber", path: "M12 9v4M12 17h.01M10.3 4.3L2.8 18a2 2 0 0 0 1.7 3h15a2 2 0 0 0 1.7-3L13.7 4.3a2 2 0 0 0-3.4 0z", review: true },
-    { id: "ledger" as const, label: "Net cash flow", tone: "rose", path: "M3 17l6-6 4 4 8-8M14 7h7v7" },
+    { id: "ledger" as const, label: "Ledger", tone: "green", icon: "ledger" },
+    { id: "import" as const, label: "Import statement", tone: "teal", icon: "import" },
+    { id: "categories" as const, label: "Categories", tone: "navy", icon: "categories" },
+    { id: "export" as const, label: "Export", tone: "blue", icon: "export" },
+    { id: "ledger" as const, label: "Needs review", tone: "amber", icon: "review", review: true },
+    { id: "ledger" as const, label: "Net cash flow", tone: "rose", icon: "cashflow" },
   ];
 
   return (
     <div className={styles.home}>
-      {stats.hasDemo && (
-        <div className={styles.demoBar} role="status">
-          <span className={styles.demoTag}>Sample data</span>
-          Demo transactions so you can explore the workspace. Import a statement anytime.
-          {onClearDemo && (
-            <button type="button" className={styles.linkBtn} onClick={onClearDemo}>Clear sample data</button>
-          )}
-        </div>
-      )}
+      {/* Hero — greeting first; sample chip demoted */}
+      <header className={styles.hero}>
+        <h1 className={styles.greeting}>{greetingFor()}!</h1>
+        <p className={styles.subtitle}>Your private workspace — everything stays on this device.</p>
+      </header>
 
-      <h1 className={styles.greeting}>{greetingFor()}!</h1>
-
-      {/* App carousel */}
+      {/* Primary hubs: enlarged icon tiles (QBO carousel rhythm) */}
       <div className={styles.carousel} role="navigation" aria-label="Shortcuts">
         {carousel.map((item, i) => (
           <button
             key={`${item.label}-${i}`}
             type="button"
-            className={styles.pill}
+            className={styles.tile}
             onClick={() => onNavigate(item.id)}
           >
-            <IconCircle tone={item.tone}><Svg d={item.path} size={16} /></IconCircle>
-            <span>
+            <IconCircle tone={item.tone}><TileIcon kind={item.icon} /></IconCircle>
+            <span className={styles.tileLabel}>
               {item.label}
               {item.review && stats.reviewCount > 0 ? ` (${stats.reviewCount})` : ""}
             </span>
@@ -136,14 +153,16 @@ export function Home({ transactions, onNavigate, onAdd, onClearDemo }: Props) {
         ))}
       </div>
 
-      {/* Business feed */}
+      {/* Activity feed */}
       <section className={styles.section}>
-        <h2 className={styles.sectionTitle}>
-          <span className={styles.sparkle} aria-hidden>
-            <svg width={16} height={16} viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l1.5 6.5L20 10l-6.5 1.5L12 18l-1.5-6.5L4 10l6.5-1.5L12 2z" /></svg>
-          </span>
-          Activity feed
-        </h2>
+        <div className={styles.sectionHead}>
+          <h2 className={styles.sectionTitle}>
+            <span className={styles.sparkle} aria-hidden>
+              <svg width={14} height={14} viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l1.5 6.5L20 10l-6.5 1.5L12 18l-1.5-6.5L4 10l6.5-1.5L12 2z" /></svg>
+            </span>
+            Activity feed
+          </h2>
+        </div>
         <div className={styles.feedRow}>
           <article className={styles.feedCard}>
             <div className={styles.feedIcon} aria-hidden>
@@ -198,16 +217,15 @@ export function Home({ transactions, onNavigate, onAdd, onClearDemo }: Props) {
         </div>
       </section>
 
-      {/* Create actions */}
-      <div className={styles.actions}>
-        <button type="button" className={styles.actionPill} onClick={() => onNavigate("import")}>Import statement</button>
+      {/* Demoted create row — secondary, not a third shout */}
+      <div className={styles.actions} aria-label="Quick create">
         <button type="button" className={styles.actionPill} onClick={() => { onAdd("income"); onNavigate("ledger"); }}>Add income</button>
         <button type="button" className={styles.actionPill} onClick={() => { onAdd("expenditure"); onNavigate("ledger"); }}>Add expense</button>
         <button type="button" className={styles.actionPill} onClick={() => onNavigate("export")}>Export</button>
         <button type="button" className={styles.showAll} onClick={() => onNavigate("ledger")}>Show all</button>
       </div>
 
-      {/* Glance + accounts */}
+      {/* Glance + accounts — strong second band */}
       <div className={styles.glance}>
         <section className={styles.funnelCard}>
           <p className={styles.cardEyebrow}>Cash flow at a glance</p>
@@ -216,9 +234,6 @@ export function Home({ transactions, onNavigate, onAdd, onClearDemo }: Props) {
             <div className={styles.funnelCol}>
               <p className={styles.funnelLabel}>Income</p>
               <p className={`${styles.funnelValue} ${styles.pos}`}>{formatMoney(stats.income)}</p>
-              <button type="button" className={styles.funnelCta} onClick={() => { onAdd("income"); onNavigate("ledger"); }}>
-                Add income
-              </button>
             </div>
             <div className={styles.funnelCol}>
               <p className={styles.funnelLabel}>Expenditures</p>
@@ -271,7 +286,8 @@ export function Home({ transactions, onNavigate, onAdd, onClearDemo }: Props) {
           </ul>
         </aside>
       </div>
-      {/* Second row: insights from local data */}
+
+      {/* Insight widgets — denser, cleaner */}
       <div className={styles.insights}>
         <section className={styles.widget}>
           <div className={styles.widgetHead}>
@@ -373,6 +389,17 @@ export function Home({ transactions, onNavigate, onAdd, onClearDemo }: Props) {
           </table>
         )}
       </section>
+
+      {/* Sample chip — footer, out of hero focus */}
+      {stats.hasDemo && (
+        <div className={styles.demoFoot} role="status">
+          <span className={styles.demoTag}>Sample data</span>
+          <span className={styles.demoText}>Demo transactions so you can explore. Import a statement anytime.</span>
+          {onClearDemo && (
+            <button type="button" className={styles.linkBtn} onClick={onClearDemo}>Clear sample data</button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

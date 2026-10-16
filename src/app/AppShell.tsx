@@ -29,10 +29,10 @@ const PINNED: { id: NavId; label: string; tone: "green" | "teal" | "navy" | "blu
 ];
 
 function Icon({ name }: { name: string }) {
-  const common = { width: 20, height: 20, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.75, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
+  const common = { width: 22, height: 22, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.7, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
   switch (name) {
     case "plus":
-      return <svg {...common}><circle cx="12" cy="12" r="9" /><path d="M12 8v8M8 12h8" /></svg>;
+      return <svg {...common} width={24} height={24}><circle cx="12" cy="12" r="9" strokeWidth={1.6} /><path d="M12 8v8M8 12h8" strokeWidth={2} /></svg>;
     case "bookmark":
       return <svg {...common}><path d="M7 4h10a1 1 0 0 1 1 1v15l-6-3.5L6 20V5a1 1 0 0 1 1-1z" /></svg>;
     case "home":

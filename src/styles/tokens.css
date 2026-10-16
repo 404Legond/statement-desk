@@ -1,9 +1,9 @@
 :root {
-  /* Surfaces — modern Intuit Platform canvas */
-  --sd-bg: #f5f6f8;
+  /* Surfaces — modern Intuit Platform canvas (locked) */
+  --sd-bg: #f4f5f8;
   --sd-surface: #ffffff;
-  --sd-surface-muted: #f5f6f8;
-  --sd-border: #e3e5e8;
+  --sd-surface-muted: #f4f5f8;
+  --sd-border: #e3e6ea;
   --sd-border-strong: #c7c9cc;
 
   /* Text */
@@ -13,7 +13,7 @@
   --sd-ink-inverse: #ffffff;
   --sd-navy: #2c2e2f;
 
-  /* Accent — forest green + navy/teal (sparing) */
+  /* Accent */
   --sd-accent: #2ca01c;
   --sd-accent-hover: #248a18;
   --sd-accent-soft: #e8f5e5;
@@ -28,11 +28,11 @@
   --sd-income-bg: #e8f5e5;
   --sd-expense: #c4262e;
   --sd-expense-bg: #fdecec;
-  --sd-warn: #8a5a00;
+  --sd-warn: #c27700;
   --sd-warn-bg: #fff8e1;
   --sd-danger: #9b2c2c;
 
-  /* Icon circle accents (carousel / pinned) */
+  /* Icon accents (carousel / pinned) */
   --sd-icon-green: #2ca01c;
   --sd-icon-teal: #0d9488;
   --sd-icon-navy: #1e3a5f;
@@ -40,25 +40,28 @@
   --sd-icon-amber: #d97706;
   --sd-icon-rose: #be123c;
 
-  /* Typography — system UI matching modern QBO */
+  /* Type scale — system UI matching modern QBO */
   --sd-font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --sd-font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
-  --sd-text-xs: 0.75rem;
-  --sd-text-sm: 0.8125rem;
-  --sd-text-md: 0.875rem;
-  --sd-text-lg: 1.125rem;
-  --sd-text-xl: 1.5rem;
-  --sd-text-2xl: 1.75rem;
+  --sd-text-xs: 0.75rem;      /* 12 */
+  --sd-text-sm: 0.8125rem;    /* 13 */
+  --sd-text-md: 0.875rem;     /* 14 */
+  --sd-text-lg: 1rem;         /* 16 section */
+  --sd-text-xl: 1.5rem;       /* 24 */
+  --sd-text-2xl: 2rem;        /* 32 greeting */
 
   /* Layout */
-  --sd-sidebar-w: 88px;
+  --sd-sidebar-w: 96px;
   --sd-topbar-h: 56px;
+  --sd-content-max: 1280px;
+  --sd-content-pad: 32px;
+  --sd-section-gap: 24px;
   --sd-radius: 12px;
   --sd-radius-sm: 8px;
   --sd-radius-pill: 999px;
   --sd-nav-bg: #ffffff;
-  --sd-shadow: 0 1px 2px rgba(57, 58, 61, 0.06), 0 1px 3px rgba(57, 58, 61, 0.04);
-  --sd-shadow-card: 0 1px 3px rgba(57, 58, 61, 0.06);
+  --sd-shadow: 0 1px 2px rgba(57, 58, 61, 0.06);
+  --sd-shadow-card: 0 1px 2px rgba(57, 58, 61, 0.06);
 
   /* Spacing */
   --sd-space-1: 4px;
