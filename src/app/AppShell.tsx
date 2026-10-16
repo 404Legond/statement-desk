@@ -12,6 +12,9 @@ type Props = {
   savedLabel: string;
   savedRecently: boolean;
   savedOk?: boolean;
+  /** Write status: "saving" while IndexedDB writes are in flight, "error" when one failed. */
+  saveState?: "idle" | "saving" | "error";
+  onRetrySave?: () => void;
   reviewCount?: number;
   children: ReactNode;
   onImportClick?: () => void;
@@ -65,7 +68,7 @@ function Icon({ name }: { name: string }) {
 }
 
 export function AppShell({
-  active, onNavigate, savedLabel, savedRecently, savedOk = false, reviewCount = 0,
+  active, onNavigate, savedLabel, savedRecently, savedOk = false, saveState = "idle", onRetrySave, reviewCount = 0,
   children, onImportClick, searchQuery = "", onSearchChange, onAdd,
 }: Props) {
   const [createOpen, setCreateOpen] = useState(false);
@@ -163,11 +166,15 @@ export function AppShell({
 
         <div className={styles.topbarRight}>
           <span
-            className={`${styles.saved} ${savedOk ? styles.savedOk : ""} ${savedRecently ? styles.savedPulse : ""}`}
+            className={`${styles.saved} ${saveState === "idle" && savedOk ? styles.savedOk : ""} ${saveState === "idle" && savedRecently ? styles.savedPulse : ""} ${saveState === "saving" ? styles.savedBusy : ""} ${saveState === "error" ? styles.savedError : ""}`}
+            role="status"
             aria-live="polite"
           >
             <span className={styles.savedDot} aria-hidden />
             {savedLabel}
+            {saveState === "error" && onRetrySave && (
+              <button type="button" className={styles.savedRetry} onClick={onRetrySave}>Retry</button>
+            )}
           </span>
           <span className={styles.topbarDivider} aria-hidden />
           <button type="button" className={`${styles.iconBtn} ${profileOpen ? styles.iconBtnActive : ""}`}

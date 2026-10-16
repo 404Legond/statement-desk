@@ -1,0 +1,180 @@
+import { useRef, useState } from "react";
+import { decryptBackup, encryptBackup } from "../storage/backup";
+import { exportBackupData, importBackupData, type BackupData } from "../storage/db";
+import styles from "./ProfileSheet.module.css";
+
+const LAST_BACKUP_KEY = "sd-last-backup-at";
+type Status = { tone: "ok" | "error" | "busy"; text: string } | null;
+
+function download(text: string, name: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+  const a = document.createElement("a");
+  a.href = url; a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+const stamp = () => new Date().toISOString().slice(0, 10);
+const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "Never");
+
+/** Backup & restore — everything runs locally; files only go where the user saves them. */
+export function StorageSection() {
+  const [lastBackup, setLastBackup] = useState<string | null>(() => localStorage.getItem(LAST_BACKUP_KEY));
+  const [encrypt, setEncrypt] = useState(true);
+  const [pass, setPass] = useState("");
+  const [pass2, setPass2] = useState("");
+  const [status, setStatus] = useState<Status>(null);
+  const [restore, setRestore] = useState<{ name: string; text: string; encrypted: boolean } | null>(null);
+  const [restorePass, setRestorePass] = useState("");
+  const [preview, setPreview] = useState<BackupData | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const mismatch = encrypt && pass2.length > 0 && pass !== pass2;
+  const canBackup = !encrypt || (pass.length >= 8 && pass === pass2);
+
+  async function doBackup() {
+    setStatus({ tone: "busy", text: "Preparing backup…" });
+    try {
+      const data = await exportBackupData();
+      const text = encrypt ? await encryptBackup(data, pass) : JSON.stringify(data, null, 2);
+      download(text, `statement-desk-${encrypt ? "encrypted-" : ""}backup-${stamp()}.json`);
+      const now = new Date().toISOString();
+      localStorage.setItem(LAST_BACKUP_KEY, now);
+      setLastBackup(now);
+      setPass(""); setPass2("");
+      setStatus({ tone: "ok", text: `Backup downloaded — ${data.transactions.length} transactions, ${data.categories.length} categories, ${data.rules.length} rules.` });
+    } catch (e) {
+      setStatus({ tone: "error", text: `Backup failed: ${(e as Error).message}. Nothing was changed.` });
+    }
+  }
+
+  async function pickFile(f: File | undefined) {
+    setPreview(null); setRestorePass(""); setStatus(null);
+    if (!f) return;
+    const text = await f.text();
+    try {
+      const o = JSON.parse(text);
+      if (o?.format === "statement-desk-backup") return setRestore({ name: f.name, text, encrypted: true });
+      if (o?.format === "statement-desk-data") { setRestore({ name: f.name, text, encrypted: false }); return setPreview(o); }
+      throw new Error();
+    } catch {
+      setRestore(null);
+      setStatus({ tone: "error", text: `${f.name} isn't a Statement Desk backup. Nothing was changed.` });
+    }
+  }
+
+  async function unlock() {
+    if (!restore) return;
+    setStatus({ tone: "busy", text: "Decrypting…" });
+    try {
+      setPreview(await decryptBackup<BackupData>(restore.text, restorePass));
+      setStatus(null);
+    } catch (e) {
+      setStatus({ tone: "error", text: `${(e as Error).message}. Check the passphrase — it can't be recovered or reset.` });
+    }
+  }
+
+  async function confirmRestore() {
+    if (!preview) return;
+    setStatus({ tone: "busy", text: "Restoring…" });
+    try {
+      await importBackupData(preview);
+      setStatus({ tone: "ok", text: "Restored. Reloading…" });
+      setTimeout(() => window.location.reload(), 600);
+    } catch (e) {
+      setStatus({ tone: "error", text: `Restore failed: ${(e as Error).message}. Your current data was not changed.` });
+    }
+  }
+
+  function cancelRestore() {
+    setRestore(null); setPreview(null); setRestorePass(""); setStatus(null);
+    if (fileRef.current) fileRef.current.value = "";
+  }
+
+  return (
+    <section className={styles.section} aria-labelledby="sd-settings-storage">
+      <div className={styles.sectionHead}>
+        <h3 id="sd-settings-storage" className={styles.sectionTitle}>Backup &amp; restore</h3>
+        <p className={styles.helper}>
+          Changes save automatically to this browser. Browsers can clear site data, so keep a backup file somewhere safe.
+        </p>
+      </div>
+
+      <dl className={styles.kv}>
+        <dt>Storage</dt><dd>IndexedDB, this browser only</dd>
+        <dt>Last backup</dt><dd className={lastBackup ? "" : styles.kvWarn}>{fmt(lastBackup)}</dd>
+      </dl>
+
+      <div className={styles.subBlock}>
+        <label className={styles.check}>
+          <input type="checkbox" checked={encrypt} onChange={(e) => setEncrypt(e.target.checked)} />
+          <span>Encrypt with a passphrase (recommended)</span>
+        </label>
+        {encrypt && (
+          <>
+            <div className={styles.row2}>
+              <label className={styles.field}>
+                <span className={styles.label}>Passphrase</span>
+                <input type="password" value={pass} autoComplete="new-password" minLength={8}
+                  onChange={(e) => setPass(e.target.value)} placeholder="At least 8 characters" />
+              </label>
+              <label className={styles.field}>
+                <span className={styles.label}>Confirm passphrase</span>
+                <input type="password" value={pass2} autoComplete="new-password" aria-invalid={mismatch || undefined}
+                  onChange={(e) => setPass2(e.target.value)} />
+              </label>
+            </div>
+            <p className={styles.callout} role="note">
+              <strong>There is no recovery.</strong> The passphrase is never stored or sent anywhere. If you lose it, the encrypted backup can't be opened — by you or anyone else.
+            </p>
+          </>
+        )}
+        {!encrypt && <p className={styles.fieldHint}>Plain JSON is readable by anyone who has the file.</p>}
+        <div className={styles.actions}>
+          <button type="button" className={styles.primary} disabled={!canBackup} onClick={doBackup}>
+            Download {encrypt ? "encrypted " : ""}backup
+          </button>
+          {mismatch && <span className={styles.errText}>Passphrases don't match</span>}
+        </div>
+      </div>
+
+      <div className={styles.subBlock}>
+        <span className={styles.label}>Restore from file</span>
+        <p className={styles.fieldHint}>Restoring replaces all current transactions, categories and rules. Back up first if unsure.</p>
+        {!restore && (
+          <div className={styles.actions}>
+            <button type="button" className={styles.secondary} onClick={() => fileRef.current?.click()}>Choose backup file…</button>
+          </div>
+        )}
+        <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={(e) => void pickFile(e.target.files?.[0])} />
+        {restore && !preview && restore.encrypted && (
+          <div className={styles.actions}>
+            <label className={`${styles.field} ${styles.grow}`}>
+              <span className={styles.label}>Passphrase for {restore.name}</span>
+              <input type="password" value={restorePass} autoComplete="current-password"
+                onChange={(e) => setRestorePass(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void unlock(); } }} />
+            </label>
+            <button type="button" className={styles.primary} disabled={!restorePass} onClick={unlock}>Unlock</button>
+            <button type="button" className={styles.secondary} onClick={cancelRestore}>Cancel</button>
+          </div>
+        )}
+        {preview && (
+          <div className={styles.confirmBox}>
+            <p className={styles.helper}>
+              <strong>{restore?.name}</strong> — backed up {fmt(preview.exportedAt)}: {preview.transactions.length} transactions, {preview.categories.length} categories, {preview.rules.length} rules. This replaces what's here now.
+            </p>
+            <div className={styles.actions}>
+              <button type="button" className={styles.danger} onClick={confirmRestore}>Replace and restore</button>
+              <button type="button" className={styles.secondary} onClick={cancelRestore}>Cancel</button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {status && (
+        <p className={status.tone === "error" ? styles.errText : styles.fieldHint} role={status.tone === "error" ? "alert" : "status"}>
+          {status.text}
+        </p>
+      )}
+    </section>
+  );
+}

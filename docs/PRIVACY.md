@@ -28,3 +28,9 @@ Statement Desk is designed so bank data never leaves the user’s machine.
 2. Do not call external OCR/cloud document APIs.
 3. If a dependency makes network calls by default, disable or replace it.
 4. Document any new same-origin asset (e.g. WASM) in this file.
+
+## Saving, backup and restore
+- **Save states** in the top bar: *Saving…* (writes in flight, with count), *Saved h:mm*, *Save failed* + **Retry**. All writes go to IndexedDB in this browser only.
+- **Backup** (Settings → Backup & restore) downloads a local JSON file. Encrypted backups use AES-GCM 256 with a PBKDF2-SHA256 (310k) key from your passphrase, all in WebCrypto.
+- **Passphrase: no recovery.** It is never stored or transmitted. Lose it and the encrypted backup cannot be opened by anyone, including us.
+- **Restore** validates the file, shows counts and backup date, and only replaces data after explicit *Replace and restore*. A wrong passphrase or bad file changes nothing.
