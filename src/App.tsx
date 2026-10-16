@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AppShell, type NavId } from "./app/AppShell";
 import { CategoriesPanel } from "./categories/CategoriesPanel";
 import { ExportPanel } from "./export/ExportPanel";
@@ -59,12 +59,41 @@ export default function App() {
     };
   }, []);
 
+  const [saveState, setSaveState] = useState<"idle" | "saving" | "error">("idle");
+  const [pending, setPending] = useState(0);
+  const lastJob = useRef<(() => Promise<unknown>) | null>(null);
+
   const pulseSaved = useCallback((iso: string) => {
+    setSaveState("idle");
     setLastSavedAt(iso);
     setSavedRecently(true);
     const t = window.setTimeout(() => setSavedRecently(false), 1600);
     return () => window.clearTimeout(t);
   }, []);
+
+  /** Run a write with visible Saving… / Save failed state. Failed writes can be retried from the top bar. */
+  const track = useCallback(async <T,>(job: () => Promise<T>): Promise<T | undefined> => {
+    setPending((n) => n + 1);
+    setSaveState("saving");
+    try {
+      const r = await job();
+      return r;
+    } catch {
+      lastJob.current = job;
+      setSaveState("error");
+      return undefined;
+    } finally {
+      setPending((n) => Math.max(0, n - 1));
+    }
+  }, []);
+
+  const retrySave = useCallback(async () => {
+    const job = lastJob.current;
+    if (!job) return;
+    lastJob.current = null;
+    const r = await track(job);
+    if (typeof r === "string") pulseSaved(r);
+  }, [track, pulseSaved]);
 
   const applyLocal = useCallback(
     (fn: (rows: Transaction[]) => Transaction[]) => setTransactions(fn),
@@ -73,8 +102,9 @@ export default function App() {
 
   const handleUpdate = useCallback(async (t: Transaction) => {
     applyLocal((rows) => rows.map((r) => (r.id === t.id ? t : r)));
-    pulseSaved(await saveTransaction(t));
-  }, [applyLocal, pulseSaved]);
+    const iso = await track(() => saveTransaction(t));
+    if (iso) pulseSaved(iso);
+  }, [applyLocal, pulseSaved, track]);
 
   const handleAdd = useCallback(async (type: Transaction["type"]) => {
     const d = new Date();
@@ -88,15 +118,19 @@ export default function App() {
     applyLocal((rows) => [t, ...rows]);
     setFocusEditId(t.id);
     setNav("ledger");
-    pulseSaved(await saveTransaction(t));
-  }, [applyLocal, pulseSaved]);
+    const iso = await track(() => saveTransaction(t));
+    if (iso) pulseSaved(iso);
+  }, [applyLocal, pulseSaved, track]);
 
   const handleDelete = useCallback(async (ids: string[]) => {
     applyLocal((rows) => rows.filter((r) => !ids.includes(r.id)));
-    let iso = "";
-    for (const id of ids) iso = await deleteTransaction(id);
+    const iso = await track(async () => {
+      let last = "";
+      for (const id of ids) last = await deleteTransaction(id);
+      return last;
+    });
     if (iso) pulseSaved(iso);
-  }, [applyLocal, pulseSaved]);
+  }, [applyLocal, pulseSaved, track]);
 
   const handleMove = useCallback(async (ids: string[]) => {
     const now = new Date().toISOString();
@@ -104,10 +138,13 @@ export default function App() {
       ...r, type: r.type === "income" ? "expenditure" as const : "income" as const, updatedAt: now,
     }));
     applyLocal((rows) => rows.map((r) => moved.find((m) => m.id === r.id) ?? r));
-    let iso = "";
-    for (const m of moved) iso = await saveTransaction(m);
+    const iso = await track(async () => {
+      let last = "";
+      for (const m of moved) last = await saveTransaction(m);
+      return last;
+    });
     if (iso) pulseSaved(iso);
-  }, [transactions, applyLocal, pulseSaved]);
+  }, [transactions, applyLocal, pulseSaved, track]);
 
   const goImport = () => setNav("import");
 
@@ -115,7 +152,12 @@ export default function App() {
     <AppShell
       active={nav}
       onNavigate={setNav}
-      savedLabel={ready ? formatSaved(lastSavedAt) : "Loading…"}
+      savedLabel={!ready ? "Loading…"
+        : saveState === "error" ? "Save failed"
+        : saveState === "saving" || pending > 0 ? (pending > 1 ? `Saving ${pending} changes…` : "Saving…")
+        : formatSaved(lastSavedAt)}
+      saveState={!ready ? "idle" : saveState === "error" ? "error" : pending > 0 ? "saving" : "idle"}
+      onRetrySave={retrySave}
       savedRecently={savedRecently}
       savedOk={ready && !!lastSavedAt}
       reviewCount={transactions.filter((t) => t.needsReview).length}

@@ -455,3 +455,17 @@ button.avatar:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(0,119,19
 
 .iconBtn:focus-visible, .workspace:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(0,119,197,.35); }
 .iconBtnActive { background: var(--sd-bg); color: var(--sd-ink); }
+
+/* Save states — saving (neutral, pulsing dot), error (danger + Retry). */
+.savedBusy { color: var(--sd-ink-secondary); }
+.savedBusy .savedDot { background: var(--sd-warn); animation: sdSavePulse 1s ease-in-out infinite; }
+.savedError { color: var(--sd-danger); font-weight: 600; }
+.savedError .savedDot { background: var(--sd-danger); }
+.savedRetry {
+  margin-left: var(--sd-space-2); height: 24px; padding: 0 var(--sd-space-2);
+  border: 1px solid var(--sd-danger); border-radius: var(--sd-radius-sm);
+  background: var(--sd-surface); color: var(--sd-danger); font: 600 12px var(--sd-font); cursor: pointer;
+}
+.savedRetry:hover { background: var(--sd-danger-bg); }
+@keyframes sdSavePulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .savedBusy .savedDot { animation: none; } }

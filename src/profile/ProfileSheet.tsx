@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { initials, saveProfile, type Profile } from "./profile";
 import styles from "./ProfileSheet.module.css";
+import { StorageSection } from "./StorageSection";
 
 /** Settings dialog — profile is stored only in this browser (localStorage). */
 export function ProfileSheet({ profile, onClose }: { profile: Profile; onClose: () => void }) {
@@ -75,6 +76,7 @@ export function ProfileSheet({ profile, onClose }: { profile: Profile; onClose: 
             </ul>
           </section>
         </form>
+        <StorageSection />
 
         <footer className={styles.footer}>
           <span className={styles.status} aria-live="polite">
