@@ -20,6 +20,17 @@ function greetingFor(now = new Date()): string {
   return "Good evening";
 }
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+function monthLabel(ym: string): string {
+  const m = Number(ym.slice(5, 7));
+  return MONTHS[m - 1] ?? ym;
+}
+function shortDate(iso: string): string {
+  const m = Number(iso.slice(5, 7));
+  const d = Number(iso.slice(8, 10));
+  return m && d ? `${MONTHS[m - 1]} ${d}` : iso;
+}
+
 function IconCircle({ tone, children }: { tone: string; children: ReactNode }) {
   return <span className={`${styles.iconCircle} ${styles[`ic_${tone}`]}`} aria-hidden>{children}</span>;
 }
@@ -40,6 +51,32 @@ export function Home({ transactions, onNavigate, onAdd, onClearDemo }: Props) {
     const reviewAmt = review.reduce((s, t) => s + t.amount, 0);
     const net = income - spend;
 
+    const sorted = [...transactions].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+    const recent = sorted.slice(0, 6);
+    const reviewQueue = sorted.filter((t) => t.needsReview).slice(0, 5);
+
+    const byMonth = new Map<string, { income: number; spend: number }>();
+    for (const t of transactions) {
+      const m = (t.date || "").slice(0, 7);
+      if (!m) continue;
+      const cur = byMonth.get(m) ?? { income: 0, spend: 0 };
+      if (t.type === "income") cur.income += t.amount; else cur.spend += t.amount;
+      byMonth.set(m, cur);
+    }
+    const months = [...byMonth.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).slice(-6)
+      .map(([m, v]) => ({ month: m, ...v }));
+    const monthMax = Math.max(1, ...months.flatMap((m) => [m.income, m.spend]));
+
+    const byCat = new Map<string, number>();
+    for (const t of transactions) {
+      if (t.type !== "expenditure") continue;
+      const c = t.category || "Uncategorized";
+      byCat.set(c, (byCat.get(c) ?? 0) + t.amount);
+    }
+    const topCats = [...byCat.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5)
+      .map(([name, amount]) => ({ name, amount }));
+    const catMax = Math.max(1, ...topCats.map((c) => c.amount));
+
     const byAcct = new Map<string, number>();
     for (const t of transactions) {
       const key = t.account || "Unassigned";
@@ -54,7 +91,8 @@ export function Home({ transactions, onNavigate, onAdd, onClearDemo }: Props) {
       }))
       .sort((a, b) => a.name.localeCompare(b.name));
 
-    return { income, spend, net, reviewCount: review.length, reviewAmt, accounts, hasDemo: transactions.some((t) => t.demo) };
+    return {
+      recent, reviewQueue, months, monthMax, topCats, catMax, income, spend, net, reviewCount: review.length, reviewAmt, accounts, hasDemo: transactions.some((t) => t.demo) };
   }, [transactions]);
 
   const carousel = [
@@ -233,6 +271,108 @@ export function Home({ transactions, onNavigate, onAdd, onClearDemo }: Props) {
           </ul>
         </aside>
       </div>
+      {/* Second row: insights from local data */}
+      <div className={styles.insights}>
+        <section className={styles.widget}>
+          <div className={styles.widgetHead}>
+            <p className={styles.cardEyebrow}>Income vs spend</p>
+            <span className={styles.legend}>
+              <i className={styles.lgIn} /> In <i className={styles.lgOut} /> Out
+            </span>
+          </div>
+          {stats.months.length === 0 ? (
+            <p className={styles.accountEmpty}>No dated transactions yet.</p>
+          ) : (
+            <div className={styles.bars} role="img" aria-label="Monthly income and spending">
+              {stats.months.map((m) => (
+                <div key={m.month} className={styles.barGroup} title={`${monthLabel(m.month)}: in ${formatMoney(m.income)}, out ${formatMoney(m.spend)}`}>
+                  <div className={styles.barPair}>
+                    <span className={styles.barIn} style={{ height: `${(m.income / stats.monthMax) * 100}%` }} />
+                    <span className={styles.barOut} style={{ height: `${(m.spend / stats.monthMax) * 100}%` }} />
+                  </div>
+                  <span className={styles.barLabel}>{monthLabel(m.month)}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section className={styles.widget}>
+          <div className={styles.widgetHead}>
+            <p className={styles.cardEyebrow}>For review</p>
+            <button type="button" className={styles.feedLink} onClick={() => onNavigate("ledger")}>Review all</button>
+          </div>
+          {stats.reviewQueue.length === 0 ? (
+            <p className={styles.accountEmpty}>Nothing waiting — every row is categorized.</p>
+          ) : (
+            <ul className={styles.txList}>
+              {stats.reviewQueue.map((t) => (
+                <li key={t.id} className={styles.txRow}>
+                  <span className={styles.reviewDot} aria-hidden />
+                  <div className={styles.txMeta}>
+                    <span className={styles.txDesc}>{t.description}</span>
+                    <span className={styles.txSub}>{shortDate(t.date)} · {t.category || "Uncategorized"}</span>
+                  </div>
+                  <span className={`${styles.txAmt} ${t.type === "income" ? styles.pos : ""}`}>
+                    {t.type === "income" ? "+" : "−"}{formatMoney(t.amount)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className={styles.widget}>
+          <div className={styles.widgetHead}>
+            <p className={styles.cardEyebrow}>Top spending</p>
+            <button type="button" className={styles.feedLink} onClick={() => onNavigate("categories")}>Categories</button>
+          </div>
+          {stats.topCats.length === 0 ? (
+            <p className={styles.accountEmpty}>No expenses yet.</p>
+          ) : (
+            <ul className={styles.catList}>
+              {stats.topCats.map((c) => (
+                <li key={c.name} className={styles.catRow}>
+                  <div className={styles.catLine}>
+                    <span className={styles.txDesc}>{c.name}</span>
+                    <span className={styles.txAmt}>{formatMoney(c.amount)}</span>
+                  </div>
+                  <span className={styles.catTrack}><span className={styles.catFill} style={{ width: `${(c.amount / stats.catMax) * 100}%` }} /></span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+
+      <section className={`${styles.widget} ${styles.recent}`}>
+        <div className={styles.widgetHead}>
+          <p className={styles.cardEyebrow}>Recent transactions</p>
+          <button type="button" className={styles.feedLink} onClick={() => onNavigate("ledger")}>View all</button>
+        </div>
+        {stats.recent.length === 0 ? (
+          <p className={styles.accountEmpty}>No transactions yet — import a statement to get started.</p>
+        ) : (
+          <table className={styles.recentTable}>
+            <thead>
+              <tr><th>Date</th><th>Description</th><th>Category</th><th>Account</th><th className={styles.num}>Amount</th></tr>
+            </thead>
+            <tbody>
+              {stats.recent.map((t) => (
+                <tr key={t.id}>
+                  <td>{shortDate(t.date)}</td>
+                  <td className={styles.tdDesc}>{t.description}{t.needsReview && <span className={styles.reviewChip}>Review</span>}</td>
+                  <td>{t.category || "—"}</td>
+                  <td>{t.account || "—"}</td>
+                  <td className={`${styles.num} ${t.type === "income" ? styles.pos : ""}`}>
+                    {t.type === "income" ? "+" : "−"}{formatMoney(t.amount)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
     </div>
   );
 }

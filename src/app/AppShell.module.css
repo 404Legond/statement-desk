@@ -165,7 +165,7 @@
   gap: 4px;
   width: 100%;
   min-height: 56px;
-  padding: 8px 4px;
+  padding: 8px 2px;
   border: 0;
   border-radius: 10px;
   background: transparent;
@@ -208,8 +208,6 @@
   justify-content: center;
   gap: 3px;
   max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 

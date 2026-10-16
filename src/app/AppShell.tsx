@@ -16,11 +16,9 @@ type Props = {
   onSearchChange?: (q: string) => void;
 };
 
-const TOP_NAV: { id: NavId | "create" | "bookmarks" | "feed"; label: string; icon: "plus" | "bookmark" | "home" | "feed" }[] = [
+const TOP_NAV: { id: NavId | "create"; label: string; icon: "plus" | "home" }[] = [
   { id: "create", label: "Create", icon: "plus" },
-  { id: "bookmarks", label: "Bookmarks", icon: "bookmark" },
   { id: "home", label: "Home", icon: "home" },
-  { id: "feed", label: "Feed", icon: "feed" },
 ];
 
 const PINNED: { id: NavId; label: string; tone: "green" | "teal" | "navy" | "blue" }[] = [
@@ -120,15 +118,13 @@ export function AppShell({
           {TOP_NAV.map((item) => {
             const isCreate = item.id === "create";
             const isActive = item.id === active;
-            const disabled = item.id === "bookmarks" || item.id === "feed";
             return (
               <button
                 key={item.id}
                 type="button"
                 className={`${styles.navItem} ${isActive ? styles.navItemActive : ""} ${isCreate ? styles.navCreate : ""}`}
                 aria-current={isActive ? "page" : undefined}
-                disabled={disabled}
-                title={disabled ? "Coming soon" : item.label}
+                title={item.label}
                 onClick={() => {
                   if (isCreate) onImportClick?.();
                   else if (item.id === "home") onNavigate("home");
@@ -150,6 +146,7 @@ export function AppShell({
               className={`${styles.navItem} ${active === item.id ? styles.navItemActive : ""}`}
               aria-current={active === item.id ? "page" : undefined}
               onClick={() => onNavigate(item.id)}
+              title={item.label}
             >
               <span className={`${styles.pinDot} ${styles[`tone_${item.tone}`]}`} aria-hidden>
                 <Icon name={item.id} />
@@ -165,10 +162,6 @@ export function AppShell({
         </nav>
 
         <div className={styles.sidebarFoot}>
-          <button type="button" className={styles.navItem} disabled title="Coming soon">
-            <span className={styles.navIcon} aria-hidden><Icon name="customize" /></span>
-            <span className={styles.navLabel}>Customize</span>
-          </button>
           <p className={styles.privacyHint}>Private · local only</p>
         </div>
       </aside>
