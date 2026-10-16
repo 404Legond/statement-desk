@@ -29,5 +29,8 @@
     "vite": "^8.3.0",
     "vitest": "^2.1.9"
   },
-  "description": "Private, local-only bank statement → Income | Expenditures spreadsheet"
+  "description": "Private, local-only bank statement → Income | Expenditures spreadsheet",
+  "bin": {
+    "statement-desk": "cli/statement-desk.mjs"
+  }
 }
