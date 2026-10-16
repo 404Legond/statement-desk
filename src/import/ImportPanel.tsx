@@ -17,7 +17,11 @@ export function ImportPanel() {
           onKeyDown={(e) => e.key === "Enter" && input.current?.click()}
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => { e.preventDefault(); setFile(e.dataTransfer.files[0] ?? null); }}>
-          <div className={styles.dropIcon} aria-hidden>↥</div>
+          <div className={styles.dropIcon} aria-hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 16V5" /><path d="M8 9l4-4 4 4" /><path d="M4 19h16" />
+            </svg>
+          </div>
           <p className={styles.dropTitle}>{file ? file.name : "Drop a bank statement here"}</p>
           <p className={styles.dropSub}>
             {file ? `${(file.size / 1024).toFixed(0)} KB · ready to process on this device` : "or click to choose a file · PDF, JPG, PNG, scanned pages up to 50 MB"}
