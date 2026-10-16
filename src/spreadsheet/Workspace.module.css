@@ -3,8 +3,9 @@
   flex-direction: column;
   flex: 1;
   min-height: 0;
-  padding: var(--sd-space-5, 24px) var(--sd-content-pad) 0;
-  gap: var(--sd-space-3, 12px);
+  height: 100%;
+  padding: var(--sd-space-3, 12px) var(--sd-content-pad) var(--sd-space-3, 12px);
+  gap: var(--sd-space-2, 8px);
   max-width: var(--sd-content-max);
   width: 100%;
   margin: 0 auto;
@@ -112,7 +113,7 @@
   grid-template-rows: minmax(0, 1fr);
   gap: var(--sd-space-3, 12px);
   align-items: stretch;
-  padding-bottom: var(--sd-space-3, 12px);
+  padding-bottom: 0;
 }
 @media (max-width: 1100px) {
   .grid {
@@ -152,7 +153,7 @@
 .expense { color: var(--sd-expense); }
 .warn { color: var(--sd-warn); }
 
-/* Empty ledger — designed, not blank, no demo figures */
+/* Empty ledger — fill viewport height, dense bands, no demo figures */
 .emptyPanel {
   background: var(--sd-surface, #fff);
   border: 1px solid var(--sd-border, #e3e6ea);
@@ -160,14 +161,17 @@
   box-shadow: var(--sd-shadow-card);
   display: flex;
   flex-direction: column;
-  min-height: 360px;
+  min-height: 0;
   height: 100%;
+  overflow: hidden;
 }
 .emptyTitleRow {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 14px 18px;
+  flex-shrink: 0;
+  height: var(--sd-control-h-lg, 40px);
+  padding: 0 16px;
   border-bottom: 1px solid var(--sd-border, #e3e6ea);
 }
 .emptySwatch {
@@ -185,45 +189,97 @@
   color: var(--sd-navy, #2c2e2f);
 }
 .emptyBody {
-  flex: 1;
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  padding: 40px 28px;
-  gap: 8px;
+  align-items: flex-start;
+  text-align: left;
+  padding: 20px 20px 16px;
+  gap: 6px;
 }
 .emptyIcon {
-  width: 44px;
-  height: 44px;
+  width: 36px;
+  height: 36px;
   border-radius: 50%;
   display: grid;
   place-items: center;
   background: var(--sd-surface-muted, #f4f5f8);
   color: var(--sd-ink-muted);
-  margin-bottom: 4px;
+  margin-bottom: 2px;
 }
-.emptyIcon svg { width: 20px; height: 20px; }
+.emptyIcon svg { width: 18px; height: 18px; }
 .emptyHead {
   margin: 0;
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 600;
   color: var(--sd-ink, #1f2328);
 }
 .emptyText {
-  margin: 0 0 14px;
-  max-width: 300px;
-  font-size: 13.5px;
-  line-height: 1.45;
+  margin: 0 0 10px;
+  max-width: 420px;
+  font-size: 13px;
+  line-height: 1.4;
   color: var(--sd-ink-muted, #6b7280);
 }
 .emptyActions {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
-  justify-content: center;
+  justify-content: flex-start;
 }
+.emptyLower {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0 12px 12px;
+  padding: 14px 16px;
+  background: var(--sd-surface-muted, #f4f5f8);
+  border: 1px solid var(--sd-border, #e3e6ea);
+  border-radius: var(--sd-radius-sm, 8px);
+}
+.emptyLowerHead {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--sd-ink-muted);
+}
+.emptyLowerList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+}
+.emptyLowerList li {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--sd-ink-secondary);
+}
+.emptyLowerList strong {
+  color: var(--sd-ink);
+  font-weight: 600;
+}
+.emptyLowerNum {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1px solid var(--sd-border-strong);
+  font: 600 11px/18px var(--sd-font-mono);
+  text-align: center;
+  color: var(--sd-ink-muted);
+  background: #fff;
+}
+
 .btnPrimary,
 .btnGhost {
   font: inherit;

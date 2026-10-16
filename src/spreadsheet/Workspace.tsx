@@ -101,8 +101,8 @@ export function Workspace({ transactions, onAdd, onUpdate, onDelete, onMove, onI
                 <p className={styles.emptyHead}>No transactions yet</p>
                 <p className={styles.emptyText}>
                   {type === "income"
-                    ? "Deposits and payments you receive will appear here after you import a statement or add a row."
-                    : "Purchases, bills, and withdrawals will appear here after you import a statement or add a row."}
+                    ? "Deposits and payments you receive land in this register."
+                    : "Purchases, bills, and withdrawals land in this register."}
                 </p>
                 <div className={styles.emptyActions}>
                   {onImport && (
@@ -114,6 +114,29 @@ export function Workspace({ transactions, onAdd, onUpdate, onDelete, onMove, onI
                     Add {type === "income" ? "income" : "expense"}
                   </button>
                 </div>
+              </div>
+              <div className={styles.emptyLower}>
+                <p className={styles.emptyLowerHead}>How this column fills</p>
+                <ul className={styles.emptyLowerList}>
+                  <li>
+                    <span className={styles.emptyLowerNum}>1</span>
+                    <span>
+                      <strong>Import</strong> a CSV statement — rows appear here after you confirm them.
+                    </span>
+                  </li>
+                  <li>
+                    <span className={styles.emptyLowerNum}>2</span>
+                    <span>
+                      <strong>Review</strong> amounts and categories in place; nothing is guessed for you.
+                    </span>
+                  </li>
+                  <li>
+                    <span className={styles.emptyLowerNum}>3</span>
+                    <span>
+                      <strong>Edit</strong> any cell, move rows between Income and Expenditures, or add one by hand.
+                    </span>
+                  </li>
+                </ul>
               </div>
             </section>
           ))}
