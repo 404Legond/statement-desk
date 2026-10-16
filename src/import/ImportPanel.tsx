@@ -581,7 +581,7 @@ export function ImportPanel() {
                   onBlur={(e) => {
                     const v = e.currentTarget.value.trim();
                     if (!isValidDate(v)) { e.currentTarget.value = r.date; e.currentTarget.setAttribute("aria-invalid", "false"); return; }
-                    setCandidates((prev) => prev.map((x) => (x.key === r.key ? { ...x, date: v } : x)));
+                    editRow(r.key, (x) => ({ ...x, date: v }));
                   }}
                 />
                 <input

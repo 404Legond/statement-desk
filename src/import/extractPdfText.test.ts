@@ -59,4 +59,13 @@ describe("markDuplicates re-check after edit", () => {
     const [r] = markDuplicates([{ ...base, amount: 13 }], existing as never);
     expect(r.duplicate).toBe(false);
   });
+  it("a date edit that creates a dup unchecks the row", () => {
+    const [r] = markDuplicates([{ ...base, amount: 12.5, date: "2026-01-05" }], existing as never);
+    expect(r.duplicate).toBe(true);
+    expect(r.keep).toBe(false);
+  });
+  it("a date edit away from a dup clears the flag", () => {
+    const [r] = markDuplicates([{ ...base, amount: 12.5, date: "2026-01-06" }], existing as never);
+    expect(r.duplicate).toBe(false);
+  });
 });
