@@ -35,6 +35,7 @@ export default function App() {
   const [savedRecently, setSavedRecently] = useState(false);
   const [ready, setReady] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [focusEditId, setFocusEditId] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -81,10 +82,12 @@ export default function App() {
     // Local calendar date — toISOString() is UTC and rolls to tomorrow in the evening.
     const localDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     const t: Transaction = {
-      id: crypto.randomUUID(), date: localDate, description: "New transaction",
+      id: crypto.randomUUID(), date: localDate, description: "",
       amount: 0, type, category: "", needsReview: true, createdAt: now, updatedAt: now,
     };
     applyLocal((rows) => [t, ...rows]);
+    setFocusEditId(t.id);
+    setNav("ledger");
     pulseSaved(await saveTransaction(t));
   }, [applyLocal, pulseSaved]);
 
@@ -136,6 +139,8 @@ export default function App() {
           onMove={handleMove}
           onImport={goImport}
           globalQuery={searchQuery}
+          focusEditId={focusEditId}
+          onFocusEditHandled={() => setFocusEditId(null)}
         />
       )}
       {nav === "import" && <ImportPanel />}

@@ -20,6 +20,7 @@ body {
   background: var(--sd-bg);
   -webkit-font-smoothing: antialiased;
   line-height: 1.45;
+  font-variant-numeric: tabular-nums;
 }
 
 button,
@@ -39,6 +40,33 @@ a {
 :focus-visible {
   outline: 2px solid var(--sd-link);
   outline-offset: 2px;
+}
+
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: none;
+  box-shadow: var(--sd-focus-ring);
+}
+
+.sd-num,
+td.num,
+[data-money],
+.money,
+.amount {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 .sd-page-pad {

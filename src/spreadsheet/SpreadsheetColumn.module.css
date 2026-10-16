@@ -11,8 +11,8 @@
 .danger{color:var(--sd-danger);border-color:#dcb4b4}
 .tableWrap{flex:0 1 auto;min-height:0;overflow:auto}
 .table{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed;font-size:12.5px}
-.table th{position:sticky;top:0;z-index:1;background:#f5f6f8;border-bottom:1px solid var(--sd-border);padding:0 8px;height:32px;text-align:left;font-size:11px;font-weight:600;letter-spacing:.03em;text-transform:uppercase;color:var(--sd-ink-secondary)}
-.table td{height:36px;padding:0 8px;border-bottom:1px solid #eef0f3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--sd-ink);cursor:text}
+.table th{position:sticky;top:0;z-index:1;background:#f5f6f8;border-bottom:1px solid var(--sd-border);padding:0 8px;height:var(--sd-control-h,32px);text-align:left;font-size:11px;font-weight:600;letter-spacing:.03em;text-transform:uppercase;color:var(--sd-ink-secondary)}
+.table td{height:var(--sd-row-h,36px);padding:0 8px;border-bottom:1px solid #eef0f3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--sd-ink);cursor:text;font-variant-numeric:tabular-nums}
 .table td:first-child,.table th:first-child{padding:0 0 0 12px;cursor:default}
 .table td:nth-child(2){font-variant-numeric:tabular-nums;font-size:12.5px;color:var(--sd-ink-secondary)}
 .table tbody tr:hover td{background:#f7f8fa}
@@ -36,3 +36,5 @@
 .footerTotal{font:700 14px var(--sd-font);font-variant-numeric:tabular-nums}
 .inc{color:var(--sd-income)}.exp{color:var(--sd-expense)}
 .table input[type=checkbox]{accent-color:var(--sd-accent);width:15px;height:15px}
+
+.placeholder{color:var(--sd-ink-muted);font-weight:400;font-style:normal}

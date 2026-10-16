@@ -1,5 +1,15 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 import type { AppMeta, CategorizationRule, Category, Transaction } from "../types";
+
+export type StoredStatement = {
+  id: string;
+  name: string;
+  mimeType: string;
+  size: number;
+  retained: boolean;
+  blob?: Blob;
+  createdAt: string;
+};
 import { DEFAULT_CATEGORIES } from "../categories/defaults";
 import { isBlankOrphanTransaction } from "./realData";
 
@@ -26,14 +36,7 @@ interface StatementDeskDB extends DBSchema {
   };
   statements: {
     key: string;
-    value: {
-      id: string;
-      name: string;
-      mimeType: string;
-      retained: boolean;
-      blob?: Blob;
-      createdAt: string;
-    };
+    value: StoredStatement;
   };
 }
 
@@ -183,4 +186,41 @@ export function selectStartupCleanupTargets(all: Transaction[]): StartupCleanupR
     blanksRemoved: blanks.length,
     ids: [...legacy, ...blanks].map((t) => t.id),
   };
+}
+
+
+export async function putStatement(s: StoredStatement): Promise<void> {
+  const db = await getDb();
+  await db.put("statements", s);
+  await touchSaved();
+}
+
+export async function getStatement(id: string): Promise<StoredStatement | undefined> {
+  const db = await getDb();
+  return db.get("statements", id);
+}
+
+export async function listStatements(): Promise<StoredStatement[]> {
+  const db = await getDb();
+  return db.getAll("statements");
+}
+
+export async function deleteStatement(id: string): Promise<void> {
+  const db = await getDb();
+  await db.delete("statements", id);
+  await touchSaved();
+}
+
+export async function updateStatementRetained(id: string, retained: boolean): Promise<void> {
+  const db = await getDb();
+  const existing = await db.get("statements", id);
+  if (!existing) return;
+  if (retained) {
+    await db.put("statements", { ...existing, retained: true });
+  } else {
+    // Drop blob bytes when user opts out of keeping the file; keep metadata.
+    const { blob: _drop, ...rest } = existing;
+    await db.put("statements", { ...rest, retained: false, blob: undefined });
+  }
+  await touchSaved();
 }
