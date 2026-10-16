@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import {
   listTransactions,
   putStatement,
@@ -79,8 +79,16 @@ export function ImportPanel() {
   const [candidates, setCandidates] = useState<TextCandidate[]>([]);
   const [extractMeta, setExtractMeta] = useState<string | null>(null);
   const [confirmedCount, setConfirmedCount] = useState(0);
+  const [reviewFilter, setReviewFilter] = useState<"all" | "kept" | "duplicates">("all");
+  const [pendingConfirm, setPendingConfirm] = useState(false);
 
   const keptCount = useMemo(() => candidates.filter((c) => c.keep).length, [candidates]);
+  const dupCount = useMemo(() => candidates.filter((c) => c.duplicate).length, [candidates]);
+  const visible = useMemo(() => {
+    if (reviewFilter === "kept") return candidates.filter((c) => c.keep);
+    if (reviewFilter === "duplicates") return candidates.filter((c) => c.duplicate);
+    return candidates;
+  }, [candidates, reviewFilter]);
 
   const guideIndex = useMemo(() => {
     if (processState === "confirmed") return 3;
@@ -97,6 +105,8 @@ export function ImportPanel() {
     setCandidates([]);
     setExtractMeta(null);
     setConfirmedCount(0);
+    setReviewFilter("all");
+    setPendingConfirm(false);
   };
 
   const takeFile = useCallback(
@@ -274,8 +284,22 @@ export function ImportPanel() {
     ? `${formatBytes(file.size)} · ${mimeLabel(file)} · stored on this device`
     : "or click to choose · PDF, JPG, PNG · up to 50 MB · never uploaded";
 
+  // Esc closes confirm; with a file and no rows yet, Enter runs Process.
+  const onPageKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "Escape" && pendingConfirm && !busy) {
+      e.preventDefault();
+      setPendingConfirm(false);
+      return;
+    }
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && file && !busy && processState !== "confirmed") {
+      e.preventDefault();
+      if (candidates.length && keptCount) setPendingConfirm(true);
+      else void process();
+    }
+  };
+
   return (
-    <div className={styles.page}>
+    <div className={styles.page} onKeyDown={onPageKey}>
       <section className={styles.main}>
         <nav className={styles.guide} aria-label="Import steps">
           {GUIDE.map((label, i) => (
@@ -433,6 +457,40 @@ export function ImportPanel() {
             </span>
             <span className={styles.muted}>Correct before confirm — never invents missing lines</span>
           </div>
+          {candidates.length > 0 ? (
+            <div className={styles.summaryBar}>
+              <div className={styles.summaryStats} aria-live="polite">
+                <span>
+                  <strong className={styles.mono}>{candidates.length}</strong> found
+                </span>
+                <span>
+                  <strong className={styles.mono}>{keptCount}</strong> kept
+                </span>
+                <span>
+                  <strong className={styles.mono}>{dupCount}</strong> duplicates
+                </span>
+              </div>
+              <div className={styles.filterBar} role="group" aria-label="Filter review rows">
+                {(
+                  [
+                    ["all", "All"],
+                    ["kept", "Kept"],
+                    ["duplicates", "Duplicates"],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className={reviewFilter === id ? styles.filterActive : styles.filterBtn}
+                    aria-pressed={reviewFilter === id}
+                    onClick={() => setReviewFilter(id)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
           <div className={styles.cols}>
             <span>Keep</span>
             <span>Date</span>
@@ -442,7 +500,7 @@ export function ImportPanel() {
             <span>Flag</span>
           </div>
           {candidates.length > 0 ? (
-            candidates.map((r) => (
+            visible.map((r) => (
               <div key={r.key} className={styles.dataRow} data-dup={r.duplicate ? "true" : undefined}>
                 <label className={styles.keepCell}>
                   <input
@@ -588,13 +646,66 @@ export function ImportPanel() {
           type="button"
           className={styles.secondary}
           disabled={!keptCount || busy || processState === "confirmed"}
-          onClick={() => void confirmToLedger()}
+          onClick={() => setPendingConfirm(true)}
         >
           {processState === "confirmed"
             ? `Confirmed ${confirmedCount} to ledger`
             : `Confirm ${keptCount || ""} to ledger`.replace(/\s+/g, " ").trim()}
         </button>
       </aside>
+
+      {pendingConfirm ? (
+        <div
+          className={styles.confirmBackdrop}
+          role="presentation"
+          onClick={() => !busy && setPendingConfirm(false)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && !busy) setPendingConfirm(false);
+          }}
+        >
+          <div
+            className={styles.confirm}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="import-confirm-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 id="import-confirm-title" className={styles.confirmTitle}>
+              Confirm to ledger
+            </h2>
+            <p className={styles.confirmBody}>
+              Add <strong className={styles.mono}>{keptCount}</strong> kept row
+              {keptCount === 1 ? "" : "s"} to the ledger on this device
+              {dupCount ? (
+                <>
+                  {" "}
+                  (<strong className={styles.mono}>{dupCount}</strong> duplicate
+                  {dupCount === 1 ? "" : "s"} stay unchecked)
+                </>
+              ) : null}
+              . Rows land as Needs review with empty category. Nothing is uploaded.
+            </p>
+            <div className={styles.confirmActions}>
+              <button
+                type="button"
+                className={styles.fileAction}
+                disabled={busy}
+                onClick={() => setPendingConfirm(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className={styles.primary}
+                disabled={busy || !keptCount}
+                onClick={() => void confirmToLedger().then(() => setPendingConfirm(false))}
+              >
+                {busy ? "Saving…" : "Confirm & save"}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

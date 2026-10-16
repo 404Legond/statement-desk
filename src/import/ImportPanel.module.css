@@ -213,8 +213,8 @@
   align-items: center;
   justify-content: center;
   text-align: center;
-  gap: 6px;
-  padding: 32px 24px;
+  gap: var(--sd-space-2);
+  padding: var(--sd-space-5);
   background: var(--sd-surface-muted);
 }
 .emptyExtractTitle {
@@ -465,3 +465,80 @@
 .dataRow[data-dup="true"] { background: var(--sd-review-bg); }
 
 .r { text-align: right; font-variant-numeric: tabular-nums; }
+
+.summaryBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sd-space-2);
+  padding: var(--sd-space-2) var(--sd-space-4);
+  border-bottom: 1px solid var(--sd-border);
+  background: var(--sd-surface-muted);
+}
+.summaryStats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sd-space-4);
+  font-size: var(--sd-text-sm);
+  color: var(--sd-ink-secondary);
+}
+.mono {
+  font-family: var(--sd-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.filterBar { display: flex; gap: var(--sd-space-2); }
+.filterBtn,
+.filterActive {
+  height: var(--sd-control-h-sm);
+  padding: 0 var(--sd-space-3);
+  border-radius: var(--sd-radius-pill);
+  border: 1px solid var(--sd-border);
+  background: var(--sd-surface);
+  font-size: var(--sd-text-xs);
+  font-weight: var(--sd-weight-semibold);
+  color: var(--sd-ink-muted);
+  cursor: pointer;
+}
+.filterActive {
+  border-color: var(--sd-selected-border);
+  background: var(--sd-selected-bg);
+  color: var(--sd-navy);
+}
+.confirmBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--sd-z-dialog);
+  background: rgba(57, 58, 61, 0.36);
+  display: grid;
+  place-items: center;
+  padding: var(--sd-space-5);
+}
+.confirm {
+  width: min(440px, 100%);
+  background: var(--sd-surface);
+  border-radius: var(--sd-radius);
+  box-shadow: var(--sd-elev-3);
+  border: 1px solid var(--sd-border);
+  padding: var(--sd-space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sd-space-4);
+}
+.confirmTitle {
+  margin: 0;
+  font-size: var(--sd-text-lg);
+  font-weight: var(--sd-weight-semibold);
+  color: var(--sd-navy);
+}
+.confirmBody {
+  margin: 0;
+  font-size: var(--sd-text-md);
+  line-height: var(--sd-leading);
+  color: var(--sd-ink-secondary);
+}
+.confirmActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--sd-space-2);
+}
