@@ -46,3 +46,17 @@ describe("markDuplicates", () => {
     expect(out[1].keep).toBe(true);
   });
 });
+
+describe("markDuplicates re-check after edit", () => {
+  const existing = [{ date: "2026-01-05", amount: 12.5, type: "expenditure" as const, description: "Coffee Shop" }];
+  const base = { key: "k", date: "2026-01-05", description: "Coffee Shop", type: "expenditure" as const, confidence: "medium" as const, keep: true };
+  it("an amount edit that creates a dup unchecks the row", () => {
+    const [r] = markDuplicates([{ ...base, amount: 12.5 }], existing as never);
+    expect(r.duplicate).toBe(true);
+    expect(r.keep).toBe(false);
+  });
+  it("an amount edit away from a dup clears the flag", () => {
+    const [r] = markDuplicates([{ ...base, amount: 13 }], existing as never);
+    expect(r.duplicate).toBe(false);
+  });
+});

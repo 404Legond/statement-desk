@@ -78,6 +78,18 @@ export function ImportPanel() {
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [activeStep, setActiveStep] = useState(-1);
   const [candidates, setCandidates] = useState<TextCandidate[]>([]);
+  /** Ledger rows at extract time; edits re-check duplicates against them. */
+  const existingRef = useRef<Awaited<ReturnType<typeof listTransactions>>>([]);
+  /** Apply an edit to one row and re-run its duplicate check, so an edit can't hide (or create) a dup. */
+  const editRow = (key: string, patch: (x: TextCandidate) => TextCandidate) =>
+    setCandidates((prev) =>
+      prev.map((x) => {
+        if (x.key !== key) return x;
+        const next = patch(x);
+        const [re] = markDuplicates([next], existingRef.current);
+        return re.duplicate || !x.duplicate ? re : { ...re, confidence: next.confidence === "low" ? "medium" : next.confidence };
+      }),
+    );
   const [extractMeta, setExtractMeta] = useState<string | null>(null);
   const [confirmedCount, setConfirmedCount] = useState(0);
   const [reviewFilter, setReviewFilter] = useState<"all" | "kept" | "duplicates">("all");
@@ -221,6 +233,7 @@ export function ImportPanel() {
       setActiveStep(3);
       const found = candidatesFromText(extracted.fullText);
       const existing = await listTransactions();
+      existingRef.current = existing;
       const marked = markDuplicates(found, existing);
       const dupCount = marked.filter((r) => r.duplicate).length;
       setCandidates(marked);
@@ -524,9 +537,7 @@ export function ImportPanel() {
                   aria-label={`Description for ${r.date}`}
                   onChange={(e) => {
                     const v = e.target.value;
-                    setCandidates((prev) =>
-                      prev.map((x) => (x.key === r.key ? { ...x, description: v } : x)),
-                    );
+                    editRow(r.key, (x) => ({ ...x, description: v }));
                   }}
                 />
                 <button
@@ -534,16 +545,7 @@ export function ImportPanel() {
                   className={styles.typeBtn}
                   disabled={processState === "confirmed"}
                   onClick={() =>
-                    setCandidates((prev) =>
-                      prev.map((x) =>
-                        x.key === r.key
-                          ? {
-                              ...x,
-                              type: x.type === "income" ? "expenditure" : "income",
-                            }
-                          : x,
-                      ),
-                    )
+                    editRow(r.key, (x) => ({ ...x, type: x.type === "income" ? "expenditure" : "income" }))
                   }
                 >
                   {r.type === "income" ? "Income" : "Spend"}
@@ -561,7 +563,7 @@ export function ImportPanel() {
                   onBlur={(e) => {
                     const v = parseAmount(e.currentTarget.value);
                     if (v === null) { e.currentTarget.value = r.amount.toFixed(2); e.currentTarget.setAttribute("aria-invalid", "false"); return; }
-                    setCandidates((prev) => prev.map((x) => (x.key === r.key ? { ...x, amount: v } : x)));
+                    editRow(r.key, (x) => ({ ...x, amount: v }));
                   }}
                 />
                 <span className={r.duplicate ? styles.flagDup : styles.flag}>
