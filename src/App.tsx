@@ -77,9 +77,12 @@ export default function App() {
   }, [applyLocal, pulseSaved]);
 
   const handleAdd = useCallback(async (type: Transaction["type"]) => {
-    const now = new Date().toISOString();
+    const d = new Date();
+    const now = d.toISOString();
+    // Local calendar date — toISOString() is UTC and rolls to tomorrow in the evening.
+    const localDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     const t: Transaction = {
-      id: crypto.randomUUID(), date: now.slice(0, 10), description: "New transaction",
+      id: crypto.randomUUID(), date: localDate, description: "New transaction",
       amount: 0, type, category: "", needsReview: true, createdAt: now, updatedAt: now,
     };
     applyLocal((rows) => [t, ...rows]);
@@ -109,6 +112,14 @@ export default function App() {
     pulseSaved(await clearDemoTransactions());
   }, [applyLocal, pulseSaved]);
 
+  const handleLoadDemo = useCallback(async () => {
+    const demo = buildDemoTransactions();
+    applyLocal((rows) => [...rows.filter((r) => !r.demo), ...demo]);
+    let iso = "";
+    for (const t of demo) iso = await saveTransaction(t);
+    if (iso) pulseSaved(iso);
+  }, [applyLocal, pulseSaved]);
+
   const goImport = () => setNav("import");
 
   return (
@@ -129,6 +140,7 @@ export default function App() {
           onNavigate={setNav}
           onAdd={handleAdd}
           onClearDemo={handleClearDemo}
+          onLoadDemo={handleLoadDemo}
         />
       )}
       {nav === "ledger" && (
