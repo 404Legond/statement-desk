@@ -13,6 +13,7 @@ import {
   touchSaved,
 } from "./storage/db";
 import type { Transaction } from "./types";
+import { sampleTransactions } from "./spreadsheet/sampleData";
 
 function formatSaved(iso: string | null): string {
   if (!iso) return "Not saved yet";
@@ -42,8 +43,15 @@ export default function App() {
         listTransactions(),
         getLastSavedAt(),
       ]);
+      let initial = rows;
+      // First run only: seed clearly-labelled sample rows (account "Sample") so the ledger is never empty.
+      if (rows.length === 0 && !localStorage.getItem("sd.sampleSeeded")) {
+        initial = sampleTransactions();
+        await Promise.all(initial.map((t) => putTransaction(t)));
+        localStorage.setItem("sd.sampleSeeded", "1");
+      }
       if (!cancelled) {
-        setTransactions(rows);
+        setTransactions(initial);
         setLastSavedAt(saved);
         setReady(true);
       }
