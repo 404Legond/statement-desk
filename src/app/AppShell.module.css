@@ -1,24 +1,24 @@
 .shell{display:grid;grid-template-columns:var(--sd-sidebar-w) minmax(0,1fr);grid-template-rows:48px minmax(0,1fr);height:100vh;overflow:hidden}
-.sidebar{grid-row:1/-1;background:#1f262f;color:#d5dbe3;padding:14px 10px;display:flex;flex-direction:column;border-right:1px solid #161b22}
-.brand{display:flex;gap:10px;align-items:center;padding:2px 6px 16px;border-bottom:1px solid #2c3540}
-.mark{width:28px;height:28px;border-radius:5px;background:var(--sd-accent);color:#fff;font:600 11px/28px var(--sd-font-mono);text-align:center;letter-spacing:.02em}
-.brandName{margin:0;font-weight:600;font-size:13.5px;color:#f1f4f7}
-.brandTag{margin:1px 0 0;font-size:11px;color:#8794a3}
-.navHeading{margin:16px 8px 6px;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:#6f7c8b}
-.nav{display:flex;flex-direction:column;gap:1px}
-.navItem{display:flex;align-items:center;gap:9px;width:100%;text-align:left;padding:7px 8px;border:0;border-radius:4px;background:transparent;color:#c3cbd5;font-size:13px}
-.navItem:hover{background:#28313c;color:#fff}
-.navItemActive{background:#2e3946;color:#fff;box-shadow:inset 2px 0 0 var(--sd-accent)}
-.glyph{width:16px;text-align:center;color:#7f8c9b;font-size:12px}
-.navItemActive .glyph{color:#5fb3ad}
-.navBadge{margin-left:auto;font:600 10.5px/16px var(--sd-font-mono);padding:0 6px;border-radius:8px;background:#5b4a1e;color:#f3d48a}
-.sidebarFoot{margin-top:auto;padding:10px 8px 2px;border-top:1px solid #2c3540;font-size:11px;line-height:1.55;color:#7f8c9b}
-.lockDot{display:inline-block;width:6px;height:6px;border-radius:50%;background:#4f9e8f;margin-right:5px;vertical-align:1px}
-.topbar{background:var(--sd-surface);border-bottom:1px solid var(--sd-border);display:flex;align-items:center;justify-content:space-between;padding:0 16px;gap:12px}
+.sidebar{grid-row:1/-1;background:var(--sd-nav-bg);color:var(--sd-ink);padding:0 0 12px;display:flex;flex-direction:column;border-right:1px solid var(--sd-border)}
+.brand{display:flex;gap:10px;align-items:center;height:48px;padding:0 16px;border-bottom:1px solid var(--sd-border)}
+.mark{width:28px;height:28px;border-radius:50%;background:var(--sd-accent);color:#fff;font:700 11px/28px var(--sd-font);text-align:center}
+.brandName{margin:0;font-weight:700;font-size:14px;color:var(--sd-ink)}
+.brandTag{margin:0;font-size:11px;color:var(--sd-ink-muted)}
+.navHeading{margin:14px 16px 6px;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--sd-ink-muted)}
+.nav{display:flex;flex-direction:column}
+.navItem{display:flex;align-items:center;gap:10px;width:100%;text-align:left;height:38px;padding:0 16px;border:0;background:transparent;color:var(--sd-ink);font-size:14px;font-weight:500;box-shadow:inset 4px 0 0 transparent}
+.navItem:hover{background:#eceef1}
+.navItemActive,.navItemActive:hover{background:#e8f5e5;color:var(--sd-accent-dark);font-weight:700;box-shadow:inset 4px 0 0 var(--sd-accent-dark)}
+.glyph{width:16px;text-align:center;color:var(--sd-ink-muted);font-size:13px}
+.navItemActive .glyph{color:var(--sd-accent-dark)}
+.navBadge{margin-left:auto;font:700 11px/18px var(--sd-font);padding:0 7px;border-radius:9px;background:#f7b500;color:#3a2a00}
+.sidebarFoot{margin-top:auto;padding:10px 16px 0;border-top:1px solid var(--sd-border);font-size:11px;line-height:1.55;color:var(--sd-ink-muted)}
+.lockDot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--sd-accent);margin-right:5px;vertical-align:1px}
+.topbar{background:var(--sd-surface);border-top:4px solid var(--sd-header-strip);border-bottom:1px solid var(--sd-border);display:flex;align-items:center;justify-content:space-between;padding:0 16px;gap:12px}
 .crumbs{display:flex;align-items:baseline;gap:8px;min-width:0}
 .crumbRoot{font-size:12px;color:var(--sd-ink-muted)}
 .crumbSep{color:var(--sd-border-strong)}
-.topbarTitle{margin:0;font-size:14.5px;font-weight:600}
+.topbarTitle{margin:0;font-size:20px;font-weight:700;color:var(--sd-ink)}
 .topbarActions{display:flex;align-items:center;gap:8px}
 .saved{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--sd-ink-muted);margin-right:6px;transition:color .3s}
 .savedDot{width:6px;height:6px;border-radius:50%;background:#9aa5b1}
@@ -26,8 +26,8 @@
 .savedOk .savedDot{background:var(--sd-income)}
 .savedPulse{font-weight:500;color:var(--sd-income)}
 .savedPulse .savedDot{background:var(--sd-income)}
-.btn{height:30px;padding:0 12px;border:1px solid var(--sd-border-strong);background:#fff;border-radius:var(--sd-radius-sm);font-size:13px;color:var(--sd-ink)}
+.btn{height:32px;padding:0 16px;font-weight:600;border:1px solid var(--sd-border-strong);background:#fff;border-radius:4px;font-size:14px;color:var(--sd-ink)}
 .btn:hover{background:var(--sd-surface-muted)}
-.btnPrimary{background:var(--sd-accent);border-color:var(--sd-accent);color:#fff;font-weight:500}
+.btnPrimary{font-weight:700;background:var(--sd-accent);border-color:var(--sd-accent);color:#fff;font-weight:500}
 .btnPrimary:hover{background:var(--sd-accent-hover)}
 .main{min-height:0;min-width:0;overflow:hidden;display:flex;flex-direction:column}

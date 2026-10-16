@@ -1,4 +1,13 @@
-# UI brief — Statement Desk (QuickBooks-inspired, not a copy)
+# UI brief — Statement Desk (close classic QuickBooks Online recreation)
+
+> **Owner direction (2026-10-15): "just recreate QuickBooks."** This supersedes the earlier
+> "inspired by, not a copy" / restrained-teal guidance below. Match classic QBO chrome and density:
+> QB green `#2CA01C` (hover `#248A18`, active nav `#108000`), light nav with green selection bar,
+> green header strip, dense bank-register tables, amber "For review" rows, reconcile-style totals strip.
+> **Never** use Intuit/QuickBooks logos, wordmarks, or the "QuickBooks" name as our brand —
+> brand stays "Statement Desk" / "SD". Product rules unchanged: local-only, no login/cloud,
+> Income | Expenditures ledger, Import / Categories / Export. No purple, gradients, emoji chrome.
+
 
 Goal: look like a real product team shipped a finance tool. Avoid generic “AI SaaS” (purple gradients, oversized rounded cards, decorative blobs, Inter-everywhere, random illustration).
 
