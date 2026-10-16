@@ -25,8 +25,8 @@ describe("ImportPanel — guided local import", () => {
 
   it("starts with honest empty extract table and disabled Process", () => {
     render(<ImportPanel />);
-    expect(screen.getByText("No rows to review yet")).toBeTruthy();
-    expect(screen.getByText(/Choose a statement file/)).toBeTruthy();
+    expect(screen.getByText("How import works")).toBeTruthy();
+    expect(screen.getByText(/Private on this device/)).toBeTruthy();
     expect(screen.getByText(/Leaves device/i)).toBeTruthy();
     const btn = screen.getByRole("button", { name: /Process statement/i }) as HTMLButtonElement;
     expect(btn.disabled).toBe(true);

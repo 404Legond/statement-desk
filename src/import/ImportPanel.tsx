@@ -436,6 +436,12 @@ export function ImportPanel() {
               </div>
               <p className={styles.dropTitle}>Drop a bank statement here</p>
               <p className={styles.dropSub}>{dropMeta}</p>
+              <div className={styles.formatPills} aria-hidden>
+                <span>PDF</span>
+                <span>JPG</span>
+                <span>PNG</span>
+                <span>Local only</span>
+              </div>
             </>
           )}
           <input
@@ -628,23 +634,49 @@ export function ImportPanel() {
             ))
           ) : (
             <div className={styles.emptyExtract} role="status">
-              <p className={styles.emptyExtractTitle}>No rows to review yet</p>
-              <p className={styles.emptyExtractText}>
-                {file
-                  ? processState === "ocr-pending"
-                    ? extractMeta
-                      ? `Read ${extractMeta} locally — no date+amount lines matched. Nothing was invented.`
-                      : "Image OCR isn’t ready yet. PDF text extract runs on this device when you Process a PDF."
-                    : processState === "extracting"
-                      ? "Extracting text on this device…"
-                      : "Process the statement when you’re ready. Extraction stays on this device for review."
-                  : "Choose a statement file to get started. Nothing is uploaded."}
-              </p>
-              <ul className={styles.emptyChecklist}>
-                <li>Select a PDF (text statements extract best)</li>
-                <li>Review every row — duplicates stay unchecked</li>
-                <li>Confirm only what should reach the ledger</li>
-              </ul>
+              {!file ? (
+                <>
+                  <p className={styles.emptyExtractTitle}>How import works</p>
+                  <p className={styles.emptyExtractText}>
+                    Private on this device — select a statement, extract text, review rows, then confirm to the ledger.
+                  </p>
+                  <div className={styles.howGrid}>
+                    <div className={styles.howCard}>
+                      <span className={styles.howNum}>1</span>
+                      <strong>Select</strong>
+                      <p>Drop a PDF, JPG, or PNG. Stored in this browser only.</p>
+                    </div>
+                    <div className={styles.howCard}>
+                      <span className={styles.howNum}>2</span>
+                      <strong>Extract & review</strong>
+                      <p>pdf.js reads text locally. Duplicates stay unchecked.</p>
+                    </div>
+                    <div className={styles.howCard}>
+                      <span className={styles.howNum}>3</span>
+                      <strong>Confirm</strong>
+                      <p>You choose what reaches the ledger. Nothing is uploaded.</p>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p className={styles.emptyExtractTitle}>No rows to review yet</p>
+                  <p className={styles.emptyExtractText}>
+                    {processState === "ocr-pending"
+                      ? extractMeta
+                        ? `Read ${extractMeta} locally — no date+amount lines matched. Nothing was invented.`
+                        : "Image OCR isn’t ready yet. PDF text extract runs on this device when you Process a PDF."
+                      : processState === "extracting"
+                        ? "Extracting text on this device…"
+                        : "Process the statement when you’re ready. Extraction stays on this device for review."}
+                  </p>
+                  <ul className={styles.emptyChecklist}>
+                    <li>Process a text PDF for best results</li>
+                    <li>Review every row — duplicates stay unchecked</li>
+                    <li>Confirm only what should reach the ledger</li>
+                  </ul>
+                </>
+              )}
             </div>
           )}
         </div>
