@@ -127,6 +127,7 @@ export async function eraseAllData(): Promise<void> {
     ...stores.map((s) => tx.objectStore(s).clear()),
     tx.done,
   ]);
+  db.close(); // don't leak the old connection
   dbPromise = null;
   await ensureSeeded();
 }
@@ -223,4 +224,64 @@ export async function updateStatementRetained(id: string, retained: boolean): Pr
     await db.put("statements", { ...rest, retained: false, blob: undefined });
   }
   await touchSaved();
+}
+
+/** Insert-or-update many rows in one IndexedDB transaction (import commit, bulk edit). */
+export async function upsertTransactions(rows: Transaction[]): Promise<string> {
+  const db = await getDb();
+  const tx = db.transaction("transactions", "readwrite");
+  await Promise.all([...rows.map((r) => tx.store.put(r)), tx.done]);
+  return touchSaved();
+}
+
+export async function listCategories(): Promise<Category[]> {
+  return (await getDb()).getAll("categories");
+}
+export async function listRules(): Promise<Rule[]> {
+  return (await getDb()).getAll("rules");
+}
+
+/** Keep-original-statement toggle. Default off. Turning it off drops stored originals now. */
+export async function getKeepOriginals(): Promise<boolean> {
+  const row = (await (await getDb()).get("meta", "keepOriginals")) as { value?: unknown } | undefined;
+  return row?.value === true;
+}
+export async function setKeepOriginals(on: boolean): Promise<void> {
+  const db = await getDb();
+  await db.put("meta", { key: "keepOriginals", value: on });
+  if (on) return;
+  const all = await db.getAll("statements");
+  const tx = db.transaction("statements", "readwrite");
+  await Promise.all([...all.map((st) => tx.store.put({ ...st, retained: false, blob: undefined })), tx.done]);
+}
+
+export const BACKUP_FORMAT = "statement-desk-data";
+export type BackupData = {
+  format: typeof BACKUP_FORMAT; v: 1; exportedAt: string;
+  transactions: Transaction[]; categories: Category[]; rules: Rule[];
+};
+
+/** Plain JSON snapshot of the user's data (no statement blobs). Wrap with encryptBackup to protect it. */
+export async function exportBackupData(): Promise<BackupData> {
+  const db = await getDb();
+  const [transactions, categories, rules] = await Promise.all([
+    db.getAll("transactions"), db.getAll("categories"), db.getAll("rules")]);
+  return { format: BACKUP_FORMAT, v: 1, exportedAt: new Date().toISOString(), transactions, categories, rules };
+}
+
+/** Restore a snapshot, replacing current rows atomically. Validates shape before touching data. */
+export async function importBackupData(data: BackupData): Promise<string> {
+  if (data?.format !== BACKUP_FORMAT || data.v !== 1 || !Array.isArray(data.transactions)
+      || !Array.isArray(data.categories) || !Array.isArray(data.rules)) {
+    throw new Error("Not a Statement Desk backup");
+  }
+  const db = await getDb();
+  const tx = db.transaction(["transactions", "categories", "rules"], "readwrite");
+  const ops: Promise<unknown>[] = [];
+  for (const s of ["transactions", "categories", "rules"] as const) ops.push(tx.objectStore(s).clear());
+  for (const r of data.transactions) ops.push(tx.objectStore("transactions").put(r));
+  for (const r of data.categories) ops.push(tx.objectStore("categories").put(r));
+  for (const r of data.rules) ops.push(tx.objectStore("rules").put(r));
+  await Promise.all([...ops, tx.done]);
+  return touchSaved();
 }
