@@ -504,7 +504,8 @@ export function ImportPanel() {
           </div>
         )}
 
-        <div className={styles.table}>
+        <div className={candidates.length > 0 ? styles.table : `${styles.table} ${styles.tableEmpty}`}>
+          {candidates.length > 0 || confirmedCount > 0 ? (
           <div className={styles.tableHead}>
             <span>
               Review rows
@@ -513,6 +514,7 @@ export function ImportPanel() {
             </span>
             <span className={styles.muted}>Correct before confirm — never invents missing lines</span>
           </div>
+          ) : null}
           {candidates.length > 0 ? (
             <div className={styles.summaryBar}>
               <div className={styles.summaryStats} aria-live="polite">

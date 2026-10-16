@@ -685,3 +685,14 @@
   .dropEmpty { flex-wrap: wrap; }
   .dropBrowse { width: 100%; }
 }
+
+/* No review rows: collapse to content height — no reserved empty table */
+.tableEmpty {
+  flex: 0 0 auto;
+  min-height: 0;
+}
+.tableEmpty .emptyExtract {
+  flex: 0 0 auto;
+  padding: var(--sd-space-3) var(--sd-space-4);
+  gap: var(--sd-space-3);
+}
