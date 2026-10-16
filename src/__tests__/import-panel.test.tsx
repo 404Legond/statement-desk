@@ -6,6 +6,7 @@ import { ImportPanel } from "../import/ImportPanel";
 vi.mock("../storage/db", () => ({
   putStatement: vi.fn(async () => undefined),
   updateStatementRetained: vi.fn(async () => undefined),
+  upsertTransactions: vi.fn(async () => "ok"),
 }));
 
 vi.mock("../import/extractPdfText", () => ({
@@ -15,15 +16,16 @@ vi.mock("../import/extractPdfText", () => ({
 
 afterEach(cleanup);
 
-describe("ImportPanel — real file, honest OCR gate", () => {
+describe("ImportPanel — guided local import", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
   it("starts with honest empty extract table and disabled Process", () => {
     render(<ImportPanel />);
-    expect(screen.getByText("No rows extracted yet")).toBeTruthy();
+    expect(screen.getByText("No rows to review yet")).toBeTruthy();
     expect(screen.getByText(/Choose a statement file/)).toBeTruthy();
+    expect(screen.getByText(/Leaves device/i)).toBeTruthy();
     const btn = screen.getByRole("button", { name: /Process statement/i }) as HTMLButtonElement;
     expect(btn.disabled).toBe(true);
     expect(document.body.textContent).not.toMatch(/\$\d/);
@@ -34,7 +36,6 @@ describe("ImportPanel — real file, honest OCR gate", () => {
     render(<ImportPanel />);
     const input = document.querySelector('input[type="file"]') as HTMLInputElement;
     const file = new File(["%PDF-fake"], "chase-oct.pdf", { type: "application/pdf" });
-    // jsdom File may lack arrayBuffer; ImportPanel reads bytes via it.
     if (typeof file.arrayBuffer !== "function") {
       Object.defineProperty(file, "arrayBuffer", {
         value: async () => new TextEncoder().encode("%PDF-fake").buffer,
@@ -50,7 +51,9 @@ describe("ImportPanel — real file, honest OCR gate", () => {
     await waitFor(() =>
       expect(screen.getByText(/no date\+amount lines were detected/i)).toBeTruthy(),
     );
-    expect(screen.getByText("No rows extracted yet")).toBeTruthy();
+    expect(screen.getByText("No rows to review yet")).toBeTruthy();
     expect(screen.getByText("chase-oct.pdf")).toBeTruthy();
+    const confirm = screen.getByRole("button", { name: /Confirm/i }) as HTMLButtonElement;
+    expect(confirm.disabled).toBe(true);
   });
 });

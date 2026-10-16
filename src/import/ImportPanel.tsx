@@ -1,15 +1,19 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import {
   putStatement,
   updateStatementRetained,
+  upsertTransactions,
   type StoredStatement,
 } from "../storage/db";
+import type { Transaction } from "../types";
 import styles from "./ImportPanel.module.css";
 import {
   candidatesFromText,
   extractPdfText,
   type TextCandidate,
 } from "./extractPdfText";
+
+const GUIDE = ["Select", "Extract", "Review", "Confirm"] as const;
 
 const PIPELINE = [
   "Reading file",
@@ -20,10 +24,9 @@ const PIPELINE = [
   "Ready for review",
 ] as const;
 
-const ACCEPT =
-  ".pdf,image/png,image/jpeg,image/jpg,application/pdf";
+const ACCEPT = ".pdf,image/png,image/jpeg,image/jpg,application/pdf";
 
-type ProcessState = "idle" | "saving" | "ocr-pending" | "error";
+type ProcessState = "idle" | "saving" | "extracting" | "ocr-pending" | "error" | "confirmed";
 
 function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;
@@ -56,7 +59,11 @@ function isAllowed(file: File): boolean {
   );
 }
 
-/** Full-width import workspace. Files stay local; OCR arrives in a later build. */
+function isPdfFile(file: File): boolean {
+  return file.type.toLowerCase().includes("pdf") || file.name.toLowerCase().endsWith(".pdf");
+}
+
+/** Full-width import workspace. Files stay local; nothing leaves the device. */
 export function ImportPanel() {
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
@@ -69,6 +76,17 @@ export function ImportPanel() {
   const [activeStep, setActiveStep] = useState(-1);
   const [candidates, setCandidates] = useState<TextCandidate[]>([]);
   const [extractMeta, setExtractMeta] = useState<string | null>(null);
+  const [confirmedCount, setConfirmedCount] = useState(0);
+
+  const keptCount = useMemo(() => candidates.filter((c) => c.keep).length, [candidates]);
+
+  const guideIndex = useMemo(() => {
+    if (processState === "confirmed") return 3;
+    if (candidates.length > 0 || (extractMeta && processState === "ocr-pending")) return 2;
+    if (processState === "extracting" || processState === "saving") return 1;
+    if (file) return 1;
+    return 0;
+  }, [file, processState, candidates.length, extractMeta]);
 
   const resetProcess = () => {
     setProcessState("idle");
@@ -76,6 +94,7 @@ export function ImportPanel() {
     setActiveStep(-1);
     setCandidates([]);
     setExtractMeta(null);
+    setConfirmedCount(0);
   };
 
   const takeFile = useCallback(
@@ -105,6 +124,9 @@ export function ImportPanel() {
       setProcessState("saving");
       setStatusMsg(null);
       setActiveStep(0);
+      setCandidates([]);
+      setExtractMeta(null);
+      setConfirmedCount(0);
       try {
         const id = crypto.randomUUID();
         const record: StoredStatement = {
@@ -121,6 +143,9 @@ export function ImportPanel() {
         setStatementId(id);
         setProcessState("idle");
         setActiveStep(0);
+        setStatusMsg(
+          "File stored in this browser only. Click Process statement to extract text on this device.",
+        );
       } catch (e) {
         setFile(null);
         setStatementId(null);
@@ -141,7 +166,6 @@ export function ImportPanel() {
     if (statementId) {
       try {
         await updateStatementRetained(statementId, checked);
-        // If turning keep back on, re-attach the in-memory File blob.
         if (checked && file) {
           await putStatement({
             id: statementId,
@@ -154,7 +178,7 @@ export function ImportPanel() {
           });
         }
       } catch {
-        /* ignore — toggle still reflects intent in UI */
+        /* toggle still reflects intent */
       }
     }
   };
@@ -162,20 +186,19 @@ export function ImportPanel() {
   const process = async () => {
     if (!file || busy) return;
     setBusy(true);
-    setProcessState("saving");
+    setProcessState("extracting");
     setStatusMsg(null);
     setActiveStep(0);
     setCandidates([]);
     setExtractMeta(null);
+    setConfirmedCount(0);
     try {
-      const isPdf =
-        file.type.toLowerCase().includes("pdf") || file.name.toLowerCase().endsWith(".pdf");
       setActiveStep(1);
-      if (!isPdf) {
+      if (!isPdfFile(file)) {
         setActiveStep(2);
         setProcessState("ocr-pending");
         setStatusMsg(
-          "Image OCR isn’t hooked up yet. PDF text extract works locally — drop a text PDF, or keep this file for later.",
+          "Image OCR isn’t hooked up yet. PDF text extract runs entirely on this device — drop a text PDF, or keep this file for later.",
         );
         return;
       }
@@ -192,12 +215,12 @@ export function ImportPanel() {
       if (found.length) {
         setProcessState("idle");
         setStatusMsg(
-          `Found ${found.length} possible row${found.length === 1 ? "" : "s"} from text (review carefully — confidence is heuristic only).`,
+          `Preview ${found.length} possible row${found.length === 1 ? "" : "s"} from local text. Uncheck anything wrong, then Confirm to ledger — nothing was invented beyond date+amount lines.`,
         );
       } else {
         setProcessState("ocr-pending");
         setStatusMsg(
-          "PDF text was read on this device, but no date+amount lines were detected. Nothing was invented. Transaction parsing comes next.",
+          "PDF text was read on this device, but no date+amount lines were detected. Nothing was invented.",
         );
       }
     } catch (e) {
@@ -208,13 +231,63 @@ export function ImportPanel() {
     }
   };
 
+  const confirmToLedger = async () => {
+    const kept = candidates.filter((c) => c.keep);
+    if (!kept.length || busy) return;
+    setBusy(true);
+    try {
+      const now = new Date().toISOString();
+      const rows: Transaction[] = kept.map((c) => ({
+        id: crypto.randomUUID(),
+        date: c.date,
+        description: c.description,
+        amount: c.amount,
+        type: c.type,
+        category: "",
+        needsReview: true,
+        sourceStatementId: statementId ?? undefined,
+        createdAt: now,
+        updatedAt: now,
+      }));
+      await upsertTransactions(rows);
+      setConfirmedCount(rows.length);
+      setProcessState("confirmed");
+      setStatusMsg(
+        `Added ${rows.length} row${rows.length === 1 ? "" : "s"} to the ledger on this device. All marked Needs review — categories stay empty until you or rules set them.`,
+      );
+    } catch (e) {
+      setProcessState("error");
+      setStatusMsg(e instanceof Error ? e.message : "Could not save rows to the ledger.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const dropMeta = file
     ? `${formatBytes(file.size)} · ${mimeLabel(file)} · stored on this device`
-    : "or click to choose · PDF, JPG, PNG · scanned pages up to 50 MB";
+    : "or click to choose · PDF, JPG, PNG · up to 50 MB · never uploaded";
 
   return (
     <div className={styles.page}>
       <section className={styles.main}>
+        <nav className={styles.guide} aria-label="Import steps">
+          {GUIDE.map((label, i) => (
+            <span
+              key={label}
+              className={[
+                styles.guideStep,
+                i === guideIndex ? styles.guideActive : "",
+                i < guideIndex ? styles.guideDone : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+            >
+              <span className={styles.guideNum}>{i < guideIndex ? "✓" : i + 1}</span>
+              {label}
+            </span>
+          ))}
+        </nav>
+
         <div
           className={`${styles.drop} ${dragOver ? styles.dropActive : ""} ${file ? styles.dropFilled : ""}`}
           role="button"
@@ -241,15 +314,27 @@ export function ImportPanel() {
         >
           {file ? (
             <div className={styles.fileCard}>
-              <span className={styles.fileBadge} aria-hidden>{mimeLabel(file)}</span>
+              <span className={styles.fileBadge} aria-hidden>
+                {mimeLabel(file)}
+              </span>
               <div className={styles.fileInfo}>
-                <p className={styles.dropTitle} title={file.name}>{file.name}</p>
+                <p className={styles.dropTitle} title={file.name}>
+                  {file.name}
+                </p>
                 <p className={styles.dropSub}>
                   {formatBytes(file.size)} · {keep ? "Stored on this device" : "Held in memory only"}
                 </p>
               </div>
               <span className={styles.fileReady}>
-                {processState === "ocr-pending" ? "Awaiting extraction" : "Ready to process"}
+                {processState === "confirmed"
+                  ? "In ledger"
+                  : processState === "ocr-pending"
+                    ? "Awaiting better extract"
+                    : processState === "extracting"
+                      ? "Extracting…"
+                      : candidates.length
+                        ? "Ready to confirm"
+                        : "Ready to process"}
               </span>
               <button
                 type="button"
@@ -303,29 +388,43 @@ export function ImportPanel() {
 
         {statusMsg && (
           <div
-            className={`${styles.status} ${processState === "error" ? styles.statusError : styles.statusInfo}`}
+            className={`${styles.status} ${
+              processState === "error"
+                ? styles.statusError
+                : processState === "confirmed"
+                  ? styles.statusOk
+                  : styles.statusInfo
+            }`}
             role="status"
           >
             <strong>
               {processState === "error"
                 ? "Something went wrong"
-                : processState === "ocr-pending"
-                  ? extractMeta
-                    ? "Text read — no rows yet"
-                    : "Not ready yet"
-                  : "Status"}
+                : processState === "confirmed"
+                  ? "Confirmed to ledger"
+                  : processState === "ocr-pending"
+                    ? extractMeta
+                      ? "Text read — no rows yet"
+                      : "Not ready yet"
+                    : processState === "extracting"
+                      ? "Extracting on this device"
+                      : "Status"}
             </strong>
             <span>{statusMsg}</span>
             {extractMeta && (
-              <span className={styles.statusHint}>{extractMeta} · pdf.js · this device only</span>
+              <span className={styles.statusHint}>{extractMeta} · pdf.js · this device only · nothing uploaded</span>
             )}
           </div>
         )}
 
         <div className={styles.table}>
           <div className={styles.tableHead}>
-            <span>Extracted rows</span>
-            <span className={styles.muted}>Rows appear here for review before they reach the ledger</span>
+            <span>
+              Review rows
+              {candidates.length > 0 ? ` · ${keptCount} of ${candidates.length} kept` : ""}
+              {confirmedCount > 0 ? ` · ${confirmedCount} confirmed` : ""}
+            </span>
+            <span className={styles.muted}>Correct before confirm — never invents missing lines</span>
           </div>
           <div className={styles.cols}>
             <span>Keep</span>
@@ -333,7 +432,7 @@ export function ImportPanel() {
             <span>Description</span>
             <span>Type</span>
             <span className={styles.r}>Amount</span>
-            <span>Confidence</span>
+            <span>Flag</span>
           </div>
           {candidates.length > 0 ? (
             candidates.map((r) => (
@@ -342,6 +441,7 @@ export function ImportPanel() {
                   <input
                     type="checkbox"
                     checked={r.keep}
+                    disabled={processState === "confirmed"}
                     onChange={() =>
                       setCandidates((prev) =>
                         prev.map((x) => (x.key === r.key ? { ...x, keep: !x.keep } : x)),
@@ -351,22 +451,53 @@ export function ImportPanel() {
                   />
                 </label>
                 <span className={styles.dateCell}>{r.date}</span>
-                <span className={styles.descCell} title={r.description}>{r.description}</span>
-                <span>{r.type === "income" ? "Income" : "Spend"}</span>
+                <input
+                  className={styles.descInput}
+                  value={r.description}
+                  disabled={processState === "confirmed"}
+                  aria-label={`Description for ${r.date}`}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setCandidates((prev) =>
+                      prev.map((x) => (x.key === r.key ? { ...x, description: v } : x)),
+                    );
+                  }}
+                />
+                <button
+                  type="button"
+                  className={styles.typeBtn}
+                  disabled={processState === "confirmed"}
+                  onClick={() =>
+                    setCandidates((prev) =>
+                      prev.map((x) =>
+                        x.key === r.key
+                          ? {
+                              ...x,
+                              type: x.type === "income" ? "expenditure" : "income",
+                            }
+                          : x,
+                      ),
+                    )
+                  }
+                >
+                  {r.type === "income" ? "Income" : "Spend"}
+                </button>
                 <span className={styles.r}>{r.amount.toFixed(2)}</span>
-                <span>{r.confidence === "medium" ? "Check" : "Review"}</span>
+                <span className={styles.flag}>{r.confidence === "medium" ? "Check" : "Review"}</span>
               </div>
             ))
           ) : (
             <div className={styles.emptyExtract} role="status">
-              <p className={styles.emptyExtractTitle}>No rows extracted yet</p>
+              <p className={styles.emptyExtractTitle}>No rows to review yet</p>
               <p className={styles.emptyExtractText}>
                 {file
                   ? processState === "ocr-pending"
                     ? extractMeta
                       ? `Read ${extractMeta} locally — no date+amount lines matched. Nothing was invented.`
                       : "Image OCR isn’t ready yet. PDF text extract runs on this device when you Process a PDF."
-                    : "Process the statement when you’re ready. PDF text is extracted locally for review."
+                    : processState === "extracting"
+                      ? "Extracting text on this device…"
+                      : "Process the statement when you’re ready. Extraction stays on this device for review."
                   : "Choose a statement file to get started. Nothing is uploaded."}
               </p>
             </div>
@@ -375,11 +506,11 @@ export function ImportPanel() {
       </section>
 
       <aside className={styles.side}>
-        <h2 className={styles.h}>Processing</h2>
+        <h2 className={styles.h}>Pipeline</h2>
         <ol className={styles.steps}>
           {PIPELINE.map((s, i) => {
-            const done = activeStep > i || (candidates.length > 0 && i <= 5);
-            const active = activeStep === i && !candidates.length;
+            const done = activeStep > i || (candidates.length > 0 && i <= 5) || processState === "confirmed";
+            const active = activeStep === i && !candidates.length && processState !== "confirmed";
             const blocked = processState === "ocr-pending" && !extractMeta && i >= 2;
             return (
               <li
@@ -398,14 +529,23 @@ export function ImportPanel() {
             );
           })}
         </ol>
+
         <h2 className={styles.h}>Privacy</h2>
         <ul className={styles.facts}>
-          <li>Files stay in this browser’s storage. Nothing is uploaded.</li>
           <li>
-            Uncertain rows will be flagged <span className={styles.pill}>Needs review</span>, never guessed.
+            <strong>What:</strong> your statement file and any text pdf.js reads from it.
           </li>
-          <li>Duplicates and unbalanced totals will be warned before import.</li>
+          <li>
+            <strong>Where:</strong> this browser’s IndexedDB on your computer only.
+          </li>
+          <li>
+            <strong>Leaves device:</strong> never — no upload, no cloud OCR, no analytics.
+          </li>
+          <li>
+            Uncertain rows stay <span className={styles.pill}>Needs review</span> after confirm.
+          </li>
         </ul>
+
         <label className={styles.toggle}>
           <input
             type="checkbox"
@@ -414,13 +554,31 @@ export function ImportPanel() {
           />
           Keep original statement file on this computer
         </label>
+
         <button
           type="button"
           className={styles.primary}
-          disabled={!file || busy}
+          disabled={!file || busy || processState === "confirmed"}
           onClick={() => void process()}
         >
-          {busy ? "Working…" : "Process statement"}
+          {busy && processState === "extracting"
+            ? "Extracting…"
+            : busy
+              ? "Working…"
+              : candidates.length
+                ? "Re-process statement"
+                : "Process statement"}
+        </button>
+
+        <button
+          type="button"
+          className={styles.secondary}
+          disabled={!keptCount || busy || processState === "confirmed"}
+          onClick={() => void confirmToLedger()}
+        >
+          {processState === "confirmed"
+            ? `Confirmed ${confirmedCount} to ledger`
+            : `Confirm ${keptCount || ""} to ledger`.replace(/\s+/g, " ").trim()}
         </button>
       </aside>
     </div>
