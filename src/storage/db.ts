@@ -127,20 +127,6 @@ export async function eraseAllData(): Promise<void> {
   await ensureSeeded();
 }
 
-/** Seed sample rows on first run only (never after the user has data or cleared demo). */
-export async function seedDemoIfEmpty(
-  build: () => Transaction[],
-): Promise<boolean> {
-  const db = await getDb();
-  const flag = await db.get("meta", "demoSeeded");
-  if (flag || (await db.count("transactions")) > 0) return false;
-  const tx = db.transaction(["transactions", "meta"], "readwrite");
-  for (const t of build()) await tx.objectStore("transactions").put(t);
-  await tx.objectStore("meta").put({ key: "demoSeeded", value: true });
-  await tx.done;
-  return true;
-}
-
 export async function deleteTransaction(id: string): Promise<string> {
   const db = await getDb();
   await db.delete("transactions", id);
@@ -153,11 +139,14 @@ export async function saveTransaction(t: Transaction): Promise<string> {
   return touchSaved();
 }
 
-export async function clearDemoTransactions(): Promise<string> {
+/** Remove legacy sample rows written by pre-release builds. */
+export async function clearDemoTransactions(opts: { touch?: boolean } = {}): Promise<string | null> {
   const db = await getDb();
   const all = await db.getAll("transactions");
+  const legacy = all.filter((t) => t.demo);
+  if (legacy.length === 0) return null;
   const tx = db.transaction("transactions", "readwrite");
-  for (const t of all) if (t.demo) await tx.store.delete(t.id);
+  for (const t of legacy) await tx.store.delete(t.id);
   await tx.done;
-  return touchSaved();
+  return opts.touch === false ? null : touchSaved();
 }

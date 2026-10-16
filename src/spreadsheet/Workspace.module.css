@@ -20,3 +20,16 @@
 .statLabel{font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--sd-ink-muted)}
 .statValue{font:700 17px/1.2 var(--sd-font);font-variant-numeric:tabular-nums;color:var(--sd-ink)}
 .income{color:var(--sd-income)}.expense{color:var(--sd-expense)}.warn{color:var(--sd-warn)}
+
+/* Empty ledger — designed, not blank */
+.emptyPanel{background:var(--sd-surface,#fff);border:1px solid var(--sd-border,#e3e6ea);border-radius:12px;display:flex;flex-direction:column;min-height:320px}
+.emptyTitle{margin:0;padding:14px 18px;font-size:15px;font-weight:600;border-bottom:1px solid var(--sd-border,#e3e6ea)}
+.emptyBody{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:32px 24px;gap:6px}
+.emptyHead{margin:0;font-size:16px;font-weight:600;color:var(--sd-ink,#1f2328)}
+.emptyText{margin:0 0 12px;max-width:300px;font-size:13.5px;color:var(--sd-ink-muted,#6b7280)}
+.emptyActions{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.btnPrimary,.btnGhost{font:inherit;font-size:14px;font-weight:600;border-radius:999px;padding:8px 18px;cursor:pointer}
+.btnPrimary{background:var(--sd-accent,#2ca01c);color:#fff;border:1px solid transparent}
+.btnPrimary:hover{filter:brightness(.94)}
+.btnGhost{background:transparent;color:var(--sd-ink,#1f2328);border:1px solid var(--sd-border-strong,#c7ccd1)}
+.btnGhost:hover{background:var(--sd-surface-muted,#f4f5f8)}
