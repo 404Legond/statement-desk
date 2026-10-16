@@ -40,13 +40,15 @@ export default function App() {
     let cancelled = false;
     (async () => {
       await ensureSeeded();
-      await seedDemoIfEmpty(() => buildDemoTransactions());
-      const [rows, saved] = await Promise.all([
+      const seeded = await seedDemoIfEmpty(() => buildDemoTransactions());
+      const [rows, stored] = await Promise.all([
         listTransactions(),
         getLastSavedAt(),
       ]);
       if (!cancelled) {
         setTransactions(rows);
+        // Seed writes (or any rows already persisted) count as a successful save.
+        const saved = stored ?? (seeded || rows.length > 0 ? new Date().toISOString() : null);
         setLastSavedAt(saved);
         setReady(true);
       }
@@ -112,6 +114,7 @@ export default function App() {
       onNavigate={setNav}
       savedLabel={ready ? formatSaved(lastSavedAt) : "Loading…"}
       savedRecently={savedRecently}
+      savedOk={ready && !!lastSavedAt}
       reviewCount={transactions.filter((t) => t.needsReview).length}
       onImportClick={() => setNav("import")}
       onExportClick={() => setNav("export")}

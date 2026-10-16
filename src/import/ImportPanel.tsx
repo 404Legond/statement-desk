@@ -32,7 +32,7 @@ export function ImportPanel() {
             <span className={styles.muted}>Rows appear here for review before they reach the ledger</span>
           </div>
           <div className={styles.cols}><span>Keep</span><span>Date</span><span>Description</span><span>Type</span><span className={styles.r}>Amount</span><span>Confidence</span></div>
-          {[0, 1, 2, 3, 4].map((i) => (
+          {Array.from({ length: 12 }, (_, i) => i).map((i) => (
             <div key={i} className={styles.ghostRow} aria-hidden>
               {[18, 64, 220, 70, 60, 54].map((w, j) => <span key={j} className={styles.ghost} style={{ width: w }} />)}
             </div>

@@ -8,6 +8,7 @@ type Props = {
   onNavigate: (id: NavId) => void;
   savedLabel: string;
   savedRecently: boolean;
+  savedOk?: boolean;
   reviewCount?: number;
   children: ReactNode;
   onImportClick?: () => void;
@@ -22,7 +23,7 @@ const NAV: { id: NavId; label: string; glyph: string }[] = [
 ];
 
 export function AppShell({
-  active, onNavigate, savedLabel, savedRecently, reviewCount = 0,
+  active, onNavigate, savedLabel, savedRecently, savedOk = false, reviewCount = 0,
   children, onImportClick, onExportClick,
 }: Props) {
   return (
@@ -66,7 +67,7 @@ export function AppShell({
           <h1 className={styles.topbarTitle}>{NAV.find((n) => n.id === active)?.label}</h1>
         </div>
         <div className={styles.topbarActions}>
-          <span className={`${styles.saved} ${savedRecently ? styles.savedPulse : ""}`} aria-live="polite">
+          <span className={`${styles.saved} ${savedOk ? styles.savedOk : ""} ${savedRecently ? styles.savedPulse : ""}`} aria-live="polite">
             <span className={styles.savedDot} aria-hidden />{savedLabel}
           </span>
           <button type="button" className={styles.btn} onClick={onExportClick}>Export ▾</button>

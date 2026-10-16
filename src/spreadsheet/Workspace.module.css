@@ -11,8 +11,8 @@
 .chipOn{background:var(--sd-warn-bg);border-color:#e3c98a;color:var(--sd-warn)}
 .chipCount{font:600 11px var(--sd-font-mono);padding:0 5px;border-radius:7px;background:var(--sd-warn-bg);color:var(--sd-warn)}
 .filterNote{display:inline-flex;align-items:center;font-size:12px;color:var(--sd-ink-muted)}
-.grid{flex:1;min-height:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-@media (max-width:1100px){.grid{grid-template-columns:1fr;overflow:auto}}
+.grid{flex:1;min-height:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:minmax(0,1fr);gap:10px;align-items:start;padding-bottom:10px}
+@media (max-width:1100px){.grid{grid-template-columns:1fr;grid-template-rows:none;overflow:auto}}
 .summary{position:sticky;bottom:0;display:flex;align-items:center;gap:28px;margin:0 -12px;padding:8px 16px;background:#fff;border-top:1px solid var(--sd-border)}
 .summarySpacer{flex:1}
 .stat{display:flex;flex-direction:column;gap:1px}

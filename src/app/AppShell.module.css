@@ -22,7 +22,9 @@
 .topbarActions{display:flex;align-items:center;gap:8px}
 .saved{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--sd-ink-muted);margin-right:6px;transition:color .3s}
 .savedDot{width:6px;height:6px;border-radius:50%;background:#9aa5b1}
-.savedPulse{color:var(--sd-income)}
+.savedOk{color:var(--sd-income)}
+.savedOk .savedDot{background:var(--sd-income)}
+.savedPulse{font-weight:500;color:var(--sd-income)}
 .savedPulse .savedDot{background:var(--sd-income)}
 .btn{height:30px;padding:0 12px;border:1px solid var(--sd-border-strong);background:#fff;border-radius:var(--sd-radius-sm);font-size:13px;color:var(--sd-ink)}
 .btn:hover{background:var(--sd-surface-muted)}
