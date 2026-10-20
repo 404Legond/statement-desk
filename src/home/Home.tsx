@@ -377,11 +377,13 @@ export function Home({ transactions, onNavigate, onAdd }: Props) {
                 <p className={styles.funnelLabel}>Income</p>
                 <p className={styles.funnelHint}>Money that came in</p>
                 <p className={`${styles.funnelValue} ${styles.pos}`}>{formatMoney(stats.income)}</p>
+                <div className={styles.funnelFoot} aria-hidden />
               </div>
               <div className={styles.funnelCol}>
                 <p className={styles.funnelLabel}>Expenditures</p>
                 <p className={styles.funnelHint}>Money that went out</p>
                 <p className={`${styles.funnelValue} ${styles.neg}`}>{formatMoney(stats.spend)}</p>
+                <div className={styles.funnelFoot} aria-hidden />
               </div>
               <div className={styles.funnelCol}>
                 <p className={styles.funnelLabel}>Net</p>
@@ -389,12 +391,15 @@ export function Home({ transactions, onNavigate, onAdd }: Props) {
                 <p className={`${styles.funnelValue} ${stats.net >= 0 ? styles.pos : styles.neg}`}>
                   {stats.net >= 0 ? "+" : "−"}{formatMoney(Math.abs(stats.net))}
                 </p>
+                <div className={styles.funnelFoot} aria-hidden />
               </div>
               <div className={styles.funnelCol}>
                 <p className={styles.funnelLabel}>Needs review</p>
                 <p className={styles.funnelHint}>Rows still open</p>
-                <button type="button" className={styles.feedLink} onClick={() => onNavigate("ledger")}>Open ledger</button>
                 <p className={styles.funnelValue}>{stats.reviewCount}</p>
+                <div className={styles.funnelFoot}>
+                  <button type="button" className={styles.funnelLink} onClick={() => onNavigate("ledger")}>Open ledger</button>
+                </div>
               </div>
             </div>
           </section>

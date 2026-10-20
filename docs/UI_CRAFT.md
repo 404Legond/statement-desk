@@ -15,19 +15,19 @@ Skills order before any UI touch: **Professional UI designer → Software engine
 | Type | system-ui · greeting **32/700** · section **16/600** · body **14** · meta **12–13** muted `#6B6C72` |
 | Accent | navy `#393A3D` · link `#0077C5` · green `#2CA01C` · warn `#C27700` |
 | Sidebar | **208px** · horizontal icon+label · soft active wash + 3px link bar |
-| Top bar | **56px** · centered **40px** search pill · Saved · Settings · avatar |
-| Grid | **8pt only** (4/8/12/16/24/32/40/48) · section gap **24** · content pad `clamp(24px, 3vw, 40px)` · max **1440** |
+| Top bar | **56px** · centered **40px** search pill · avatar only (opens Settings) |
+| Grid | **8pt only** (4/8/12/16/24/32/40/48) · section gap **24** · content pad `clamp(24px, 2.8vw, 40px)` · max **1440** |
 
 ## Do
 
-- Optical balance: left brand / center search / right utilities on one 56px axis.
+- Optical balance: left brand / center search / right avatar on one 56px axis.
 - One H1 per page (shell `pageHead`). Panels own toolbars and cards — never a second giant title.
 - Empty states fill the viewport with honest prompts (no fake `$0.00` demo money, no stock art).
-- Money: tabular nums, right-aligned, mono-leaning amount columns.
+- Money: tabular nums, right-aligned, mono-leaning amount columns. Shared baselines across metric columns.
 - Menus: portal + fixed position, 40px rows, section label, Escape/arrow keys, never clipped by overflow.
-- Settings: dialog with header / body / footer (Cancel + Save). Local-only copy.
+- Settings: dialog with header / body / footer (Cancel + Save). Opened from avatar or Customize.
 - Create (+): soft green filled row in sidebar; menu lists Import / Add income / Add expense / Export.
-- Privacy chip: “Private · local only” in sidebar foot — always visible.
+- Autosave is silent — no “Saved / Saving / Not saved” chrome in the top bar.
 
 ## Don’t
 
@@ -38,6 +38,7 @@ Skills order before any UI touch: **Professional UI designer → Software engine
 - Intuit / QuickBooks logos or wordmarks as our brand (format label “QuickBooks CSV” is OK).
 - Fake seeded demo transactions. Owner policy: real data only.
 - Odd heights off the 8pt grid (38px search, 13px gaps, 22px titles that fight the shell).
+- Save-status pills, theme/sun toggles, or “Private · local only” badges in chrome.
 
 ## Page checklist
 

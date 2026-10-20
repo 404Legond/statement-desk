@@ -692,11 +692,24 @@ export function ImportPanel() {
                       <p>Only kept rows reach the ledger as Needs review.</p>
                     </div>
                   </div>
-                  <ul className={styles.emptyChecklist}>
-                    <li>What: statement bytes + text pdf.js reads locally</li>
-                    <li>Where: this browser’s IndexedDB on your computer</li>
-                    <li>Leaves device: never — no upload, no analytics</li>
-                  </ul>
+                  <div className={styles.privacyStrip} role="note">
+                    <div>
+                      <span className={styles.privacyLabel}>What</span>
+                      <span>Statement bytes + text pdf.js reads locally</span>
+                    </div>
+                    <div>
+                      <span className={styles.privacyLabel}>Where</span>
+                      <span>This browser’s IndexedDB on your computer</span>
+                    </div>
+                    <div>
+                      <span className={styles.privacyLabel}>Leaves device</span>
+                      <span>Never — no upload, no analytics</span>
+                    </div>
+                    <div>
+                      <span className={styles.privacyLabel}>After confirm</span>
+                      <span>Kept rows land in the ledger as Needs review</span>
+                    </div>
+                  </div>
                 </>
               ) : (
                 <>

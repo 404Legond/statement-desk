@@ -4,8 +4,8 @@
   flex: 1;
   min-height: 0;
   height: 100%;
-  padding: var(--sd-space-4) var(--sd-content-pad) 0;
-  gap: var(--sd-space-3);
+  padding: 16px var(--sd-content-pad) 0;
+  gap: 12px;
   max-width: var(--sd-content-max);
   width: 100%;
   margin: 0 auto;

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { AppShell, type NavId } from "./app/AppShell";
 import { CategoriesPanel } from "./categories/CategoriesPanel";
 import { ExportPanel } from "./export/ExportPanel";
@@ -10,29 +10,13 @@ import {
   deleteTransaction,
   saveTransaction,
   ensureSeeded,
-  getLastSavedAt,
   listTransactions,
 } from "./storage/db";
 import type { Transaction } from "./types";
 
-function formatSaved(iso: string | null): string {
-  if (!iso) return "Not saved yet";
-  try {
-    const d = new Date(iso);
-    return `Saved ${d.toLocaleTimeString(undefined, {
-      hour: "numeric",
-      minute: "2-digit",
-    })}`;
-  } catch {
-    return "Saved";
-  }
-}
-
 export default function App() {
   const [nav, setNav] = useState<NavId>("home");
   const [transactions, setTransactions] = useState<Transaction[]>([]);
-  const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
-  const [savedRecently, setSavedRecently] = useState(false);
   const [ready, setReady] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [focusEditId, setFocusEditId] = useState<string | null>(null);
@@ -43,14 +27,9 @@ export default function App() {
       await ensureSeeded();
       // Owner policy: no fake data. Purge any sample rows left by older builds.
       await clearDemoTransactions({ touch: false });
-      const [rows, stored] = await Promise.all([
-        listTransactions(),
-        getLastSavedAt(),
-      ]);
+      const rows = await listTransactions();
       if (!cancelled) {
         setTransactions(rows);
-        const saved = stored ?? (rows.length > 0 ? new Date().toISOString() : null);
-        setLastSavedAt(saved);
         setReady(true);
       }
     })();
@@ -59,41 +38,14 @@ export default function App() {
     };
   }, []);
 
-  const [saveState, setSaveState] = useState<"idle" | "saving" | "error">("idle");
-  const [pending, setPending] = useState(0);
-  const lastJob = useRef<(() => Promise<unknown>) | null>(null);
-
-  const pulseSaved = useCallback((iso: string) => {
-    setSaveState("idle");
-    setLastSavedAt(iso);
-    setSavedRecently(true);
-    const t = window.setTimeout(() => setSavedRecently(false), 1600);
-    return () => window.clearTimeout(t);
-  }, []);
-
-  /** Run a write with visible Saving… / Save failed state. Failed writes can be retried from the top bar. */
-  const track = useCallback(async <T,>(job: () => Promise<T>): Promise<T | undefined> => {
-    setPending((n) => n + 1);
-    setSaveState("saving");
+  /** Silent IndexedDB write — no top-bar status chrome. */
+  const persist = useCallback(async <T,>(job: () => Promise<T>): Promise<T | undefined> => {
     try {
-      const r = await job();
-      return r;
+      return await job();
     } catch {
-      lastJob.current = job;
-      setSaveState("error");
       return undefined;
-    } finally {
-      setPending((n) => Math.max(0, n - 1));
     }
   }, []);
-
-  const retrySave = useCallback(async () => {
-    const job = lastJob.current;
-    if (!job) return;
-    lastJob.current = null;
-    const r = await track(job);
-    if (typeof r === "string") pulseSaved(r);
-  }, [track, pulseSaved]);
 
   const applyLocal = useCallback(
     (fn: (rows: Transaction[]) => Transaction[]) => setTransactions(fn),
@@ -102,9 +54,8 @@ export default function App() {
 
   const handleUpdate = useCallback(async (t: Transaction) => {
     applyLocal((rows) => rows.map((r) => (r.id === t.id ? t : r)));
-    const iso = await track(() => saveTransaction(t));
-    if (iso) pulseSaved(iso);
-  }, [applyLocal, pulseSaved, track]);
+    await persist(() => saveTransaction(t));
+  }, [applyLocal, persist]);
 
   const handleAdd = useCallback(async (type: Transaction["type"]) => {
     const d = new Date();
@@ -118,19 +69,15 @@ export default function App() {
     applyLocal((rows) => [t, ...rows]);
     setFocusEditId(t.id);
     setNav("ledger");
-    const iso = await track(() => saveTransaction(t));
-    if (iso) pulseSaved(iso);
-  }, [applyLocal, pulseSaved, track]);
+    await persist(() => saveTransaction(t));
+  }, [applyLocal, persist]);
 
   const handleDelete = useCallback(async (ids: string[]) => {
     applyLocal((rows) => rows.filter((r) => !ids.includes(r.id)));
-    const iso = await track(async () => {
-      let last = "";
-      for (const id of ids) last = await deleteTransaction(id);
-      return last;
+    await persist(async () => {
+      for (const id of ids) await deleteTransaction(id);
     });
-    if (iso) pulseSaved(iso);
-  }, [applyLocal, pulseSaved, track]);
+  }, [applyLocal, persist]);
 
   const handleMove = useCallback(async (ids: string[]) => {
     const now = new Date().toISOString();
@@ -138,28 +85,19 @@ export default function App() {
       ...r, type: r.type === "income" ? "expenditure" as const : "income" as const, updatedAt: now,
     }));
     applyLocal((rows) => rows.map((r) => moved.find((m) => m.id === r.id) ?? r));
-    const iso = await track(async () => {
-      let last = "";
-      for (const m of moved) last = await saveTransaction(m);
-      return last;
+    await persist(async () => {
+      for (const m of moved) await saveTransaction(m);
     });
-    if (iso) pulseSaved(iso);
-  }, [transactions, applyLocal, pulseSaved, track]);
+  }, [transactions, applyLocal, persist]);
 
   const goImport = () => setNav("import");
+
+  if (!ready) return null;
 
   return (
     <AppShell
       active={nav}
       onNavigate={setNav}
-      savedLabel={!ready ? "Loading…"
-        : saveState === "error" ? "Save failed"
-        : saveState === "saving" || pending > 0 ? (pending > 1 ? `Saving ${pending} changes…` : "Saving…")
-        : formatSaved(lastSavedAt)}
-      saveState={!ready ? "idle" : saveState === "error" ? "error" : pending > 0 ? "saving" : "idle"}
-      onRetrySave={retrySave}
-      savedRecently={savedRecently}
-      savedOk={ready && !!lastSavedAt}
       reviewCount={transactions.filter((t) => t.needsReview).length}
       onImportClick={goImport}
       searchQuery={searchQuery}
@@ -191,7 +129,7 @@ export default function App() {
         />
       )}
       {nav === "import" && <ImportPanel />}
-      {nav === "categories" && <CategoriesPanel onSaved={pulseSaved} />}
+      {nav === "categories" && <CategoriesPanel />}
       {nav === "export" && <ExportPanel />}
     </AppShell>
   );

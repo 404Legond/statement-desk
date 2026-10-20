@@ -9,12 +9,6 @@ type NavId = "home" | "ledger" | "import" | "categories" | "export";
 type Props = {
   active: NavId;
   onNavigate: (id: NavId) => void;
-  savedLabel: string;
-  savedRecently: boolean;
-  savedOk?: boolean;
-  /** Write status: "saving" while IndexedDB writes are in flight, "error" when one failed. */
-  saveState?: "idle" | "saving" | "error";
-  onRetrySave?: () => void;
   reviewCount?: number;
   children: ReactNode;
   onImportClick?: () => void;
@@ -68,7 +62,7 @@ function Icon({ name }: { name: string }) {
 }
 
 export function AppShell({
-  active, onNavigate, savedLabel, savedRecently, savedOk = false, saveState = "idle", onRetrySave, reviewCount = 0,
+  active, onNavigate, reviewCount = 0,
   children, onImportClick, searchQuery = "", onSearchChange, onAdd,
 }: Props) {
   const [createOpen, setCreateOpen] = useState(false);
@@ -179,25 +173,9 @@ export function AppShell({
         </label>
 
         <div className={styles.topbarRight}>
-          <span
-            className={`${styles.saved} ${saveState === "idle" && savedOk ? styles.savedOk : ""} ${saveState === "idle" && savedRecently ? styles.savedPulse : ""} ${saveState === "saving" ? styles.savedBusy : ""} ${saveState === "error" ? styles.savedError : ""}`}
-            role="status"
-            aria-live="polite"
-          >
-            <span className={styles.savedDot} aria-hidden />
-            {savedLabel}
-            {saveState === "error" && onRetrySave && (
-              <button type="button" className={styles.savedRetry} onClick={onRetrySave}>Retry</button>
-            )}
-          </span>
-          <span className={styles.topbarDivider} aria-hidden />
-          <button type="button" className={`${styles.iconBtn} ${profileOpen ? styles.iconBtnActive : ""}`}
-            aria-label="Settings" title="Settings" aria-haspopup="dialog" onClick={() => setProfileOpen(true)}>
-            <Icon name="gear" />
-          </button>
           <button type="button" className={styles.avatar} onClick={() => setProfileOpen(true)}
-            aria-label={profile.displayName ? `Profile: ${profile.displayName}` : "Set up profile"}
-            title={profile.displayName || "Set your name"}>
+            aria-label={profile.displayName ? `Profile: ${profile.displayName}` : "Open settings"}
+            title={profile.displayName || "Settings"}>
             {avatarText || <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></svg>}
           </button>
         </div>
@@ -298,7 +276,6 @@ export function AppShell({
             <span className={styles.navIcon} aria-hidden><Icon name="customize" /></span>
             <span className={styles.navLabel}>Customize</span>
           </button>
-          <p className={styles.privacyHint}><span className={styles.privacyDot} aria-hidden />Private · local only</p>
         </div>
       </aside>
 

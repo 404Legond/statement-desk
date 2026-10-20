@@ -8,7 +8,6 @@ import { StorageSection } from "./StorageSection";
 export function ProfileSheet({ profile, onClose }: { profile: Profile; onClose: () => void }) {
   const [name, setName] = useState(profile.displayName);
   const [ws, setWs] = useState(profile.workspaceName);
-  const [savedAt, setSavedAt] = useState<number | null>(null);
   const nameRef = useRef<HTMLInputElement>(null);
   const dirty = name.trim() !== profile.displayName || ws.trim() !== profile.workspaceName;
 
@@ -23,7 +22,6 @@ export function ProfileSheet({ profile, onClose }: { profile: Profile; onClose: 
     e.preventDefault();
     if (!dirty) return;
     saveProfile({ displayName: name, workspaceName: ws });
-    setSavedAt(Date.now());
   };
 
   return createPortal(
@@ -52,12 +50,12 @@ export function ProfileSheet({ profile, onClose }: { profile: Profile; onClose: 
             <label className={styles.field}>
               <span className={styles.label}>Your name</span>
               <input ref={nameRef} value={name} maxLength={60} placeholder="Full name" autoComplete="name"
-                onChange={(e) => { setName(e.target.value); setSavedAt(null); }} />
+                onChange={(e) => setName(e.target.value)} />
             </label>
             <label className={styles.field}>
               <span className={styles.label}>Workspace name</span>
               <input value={ws} maxLength={60} placeholder="Personal workspace" autoComplete="organization"
-                onChange={(e) => { setWs(e.target.value); setSavedAt(null); }} />
+                onChange={(e) => setWs(e.target.value)} />
               <span className={styles.fieldHint}>Shown next to the logo in the top bar.</span>
             </label>
           </section>
@@ -80,7 +78,7 @@ export function ProfileSheet({ profile, onClose }: { profile: Profile; onClose: 
 
         <footer className={styles.footer}>
           <span className={styles.status} aria-live="polite">
-            {savedAt && !dirty ? "Saved on this device" : dirty ? "Unsaved changes" : ""}
+            {dirty ? "Unsaved changes" : ""}
           </span>
           <div className={styles.footerActions}>
             <button type="button" className={styles.secondary} onClick={onClose}>Cancel</button>

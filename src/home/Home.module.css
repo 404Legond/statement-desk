@@ -63,6 +63,7 @@
   box-shadow: var(--sd-shadow-card);
   font-size: 14px;
   font-weight: 700;
+  line-height: 1;
   color: var(--sd-ink);
   white-space: nowrap;
   transition:
@@ -100,16 +101,18 @@
 .section { margin: 0; }
 .sectionHead {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
-  min-height: 28px;
-  margin-bottom: 14px;
+  gap: 16px;
+  min-height: 24px;
+  margin-bottom: 12px;
 }
 .sectionTitle {
   margin: 0;
   font-size: 16px;
   font-weight: 700;
   letter-spacing: -0.02em;
+  line-height: 1.25;
   color: var(--sd-ink);
 }
 .viewAll {
@@ -118,6 +121,7 @@
   padding: 0;
   font-size: 14px;
   font-weight: 700;
+  line-height: 1.25;
   color: var(--sd-link);
 }
 .viewAll:hover { color: var(--sd-link-hover); text-decoration: underline; }
@@ -129,10 +133,13 @@
   gap: 16px;
 }
 .feedCard {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  min-height: 172px;
+  display: grid;
+  grid-template-rows: 36px 24px minmax(48px, 1fr) 20px;
+  align-items: start;
+  justify-items: start;
+  column-gap: 0;
+  row-gap: 10px;
+  min-height: 176px;
   padding: 18px 20px;
   border-radius: 14px;
   border: 1.5px solid transparent;
@@ -161,43 +168,49 @@
 .feedGlyph {
   width: 36px;
   height: 36px;
-  margin-bottom: 12px;
+  margin: 0;
   border-radius: 10px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  display: inline-grid;
+  place-items: center;
   color: #393a3d;
   background: rgba(255, 255, 255, 0.72);
   border: 1px solid rgba(33, 35, 38, 0.06);
   box-shadow: 0 1px 2px rgba(33, 35, 38, 0.04);
 }
+.feedGlyph svg { display: block; }
 .toneBlue .feedGlyph { color: #0b6eaa; }
 .toneGreen .feedGlyph { color: #1e7a17; }
 .toneTeal .feedGlyph { color: #0f766e; }
 .feedHeading {
-  margin: 0 0 8px;
+  margin: 0;
   font-size: 16px;
   font-weight: 700;
   letter-spacing: -0.02em;
+  line-height: 24px;
   color: var(--sd-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
 }
 .feedText {
-  margin: 0 0 16px;
+  margin: 0;
   font-size: 14px;
-  line-height: 1.5;
+  line-height: 1.45;
   color: var(--sd-ink-secondary);
-  flex: 1;
+  align-self: stretch;
 }
 .feedText strong { font-weight: 700; }
 .feedLink {
-  margin-top: auto;
+  margin: 0;
   border: 0;
   background: none;
   padding: 0;
   font-size: 14px;
   font-weight: 700;
+  line-height: 20px;
   color: var(--sd-link);
-  align-self: flex-start;
+  align-self: start;
 }
 .feedLink:hover { color: var(--sd-link-hover); text-decoration: underline; }
 
@@ -211,14 +224,19 @@
   align-items: center;
   gap: 8px;
   margin: 0;
+  min-height: 36px;
 }
 .actionsLabel {
-  margin-right: 8px;
+  margin: 0 8px 0 0;
   font-size: 14px;
   font-weight: 700;
+  line-height: 36px;
   color: var(--sd-ink);
 }
 .actionPill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   height: 36px;
   padding: 0 16px;
   border: 1px solid #d0d4da;
@@ -226,6 +244,7 @@
   background: var(--sd-surface);
   font-size: 14px;
   font-weight: 600;
+  line-height: 1;
   color: var(--sd-ink);
   box-shadow: 0 1px 0 rgba(33, 35, 38, 0.03);
 }
@@ -256,6 +275,7 @@
   font-weight: 700;
   letter-spacing: var(--sd-tracking-caps);
   text-transform: uppercase;
+  line-height: 16px;
   color: var(--sd-ink-muted);
 }
 .funnelTitle {
@@ -269,42 +289,78 @@
 }
 .funnelCols {
   display: grid;
-  grid-template-columns: 1.25fr 1fr 1fr 0.95fr;
-  margin-top: 24px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-top: 20px;
+  padding-top: 4px;
 }
 .funnelCol {
-  display: flex;
-  flex-direction: column;
-  min-height: 136px;
-  padding: 0 18px;
+  display: grid;
+  grid-template-rows: 20px 36px 32px 20px;
+  align-items: start;
+  row-gap: 0;
+  min-height: 0;
+  padding: 0 16px;
   border-left: 1px solid #e8eaee;
   background: transparent;
 }
-.funnelCol:first-child { border-left: 0; padding-left: 2px; }
+.funnelCol:first-child { border-left: 0; padding-left: 0; }
+.funnelCol:last-child { padding-right: 0; }
 .funnelLabel {
   margin: 0;
   font-size: 14px;
   font-weight: 700;
+  line-height: 20px;
   color: var(--sd-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .funnelHint {
-  margin: 4px 0 0;
+  margin: 0;
+  padding-top: 4px;
   font-size: 13px;
-  line-height: 1.4;
+  line-height: 16px;
+  height: 36px;
   color: var(--sd-ink-muted);
   font-weight: 500;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 .funnelValue {
-  margin: auto 0 0;
-  padding-top: 18px;
-  font-size: 28px;
+  margin: 0;
+  display: flex;
+  align-items: flex-end;
+  height: 32px;
+  font-size: 26px;
   font-weight: 700;
-  letter-spacing: -0.035em;
+  letter-spacing: -0.04em;
   font-variant-numeric: tabular-nums;
   color: var(--sd-ink);
   line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.funnelCol .feedLink { margin-top: 10px; }
+.funnelFoot {
+  height: 20px;
+  margin: 0;
+  display: flex;
+  align-items: center;
+}
+.funnelLink {
+  margin: 0;
+  border: 0;
+  background: none;
+  padding: 0;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 20px;
+  color: var(--sd-link);
+  white-space: nowrap;
+}
+.funnelLink:hover { color: var(--sd-link-hover); text-decoration: underline; }
 
 .accountsHead {
   display: flex;
@@ -331,24 +387,27 @@
   align-items: flex-start;
   color: var(--sd-ink);
   font-weight: 700;
-  letter-spacing: -0.045em;
+  letter-spacing: -0.04em;
   font-variant-numeric: tabular-nums;
   line-height: 1;
+  font-feature-settings: "tnum" 1, "lnum" 1;
 }
 .heroCurrency {
-  margin-top: 8px;
-  margin-right: 1px;
+  margin: 7px 2px 0 0;
   font-size: 22px;
   font-weight: 700;
+  line-height: 1;
 }
 .heroDollars {
   font-size: 44px;
   letter-spacing: -0.045em;
+  line-height: 44px;
 }
 .heroCents {
   margin-top: 8px;
   font-size: 20px;
   font-weight: 700;
+  line-height: 1;
   color: var(--sd-ink-muted);
 }
 .heroAmount.neg,
@@ -462,11 +521,19 @@
 .widget:hover { box-shadow: var(--sd-shadow-hover); }
 .widgetHead {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
-  min-height: 24px;
-  margin-bottom: 12px;
+  gap: 12px;
+  min-height: 20px;
+  margin-bottom: 14px;
+}
+.widgetHead .feedLink,
+.widgetHead .cardEyebrow {
+  line-height: 16px;
+}
+.widgetHead .feedLink {
+  font-size: 13px;
+  flex-shrink: 0;
 }
 .legend {
   display: inline-flex;
@@ -474,7 +541,9 @@
   gap: 6px;
   font-size: 12px;
   font-weight: 600;
+  line-height: 16px;
   color: var(--sd-ink-muted);
+  flex-shrink: 0;
 }
 .legend i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; }
 .lgIn, .barIn { background: #2ca01c; }
@@ -888,8 +957,13 @@
     padding: 12px 0 0;
     border-top: 1px solid #e6e8ec;
     min-height: 0;
+    grid-template-rows: 20px 20px 32px 20px;
   }
   .funnelCol:first-child { border-top: 0; padding-top: 0; }
+  .funnelHint {
+    height: 20px;
+    -webkit-line-clamp: 1;
+  }
   .greeting { font-size: 30px; }
   .home { padding-top: 20px; gap: 20px; }
   .heroDollars { font-size: 36px; }
