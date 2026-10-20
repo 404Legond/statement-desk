@@ -49,9 +49,13 @@
   flex-direction: column;
   background: var(--sd-surface);
   border: 1px solid var(--sd-border);
-  border-radius: var(--sd-radius);
+  border-radius: 14px;
   overflow: hidden;
   box-shadow: var(--sd-shadow-card);
+  transition: box-shadow var(--sd-duration) var(--sd-ease);
+}
+.card:hover {
+  box-shadow: var(--sd-shadow-hover);
 }
 
 .cardHead {

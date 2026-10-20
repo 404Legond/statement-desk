@@ -75,11 +75,15 @@
   padding: var(--sd-space-4) var(--sd-space-5);
   background: var(--sd-surface);
   border: 1.5px dashed #c5cad3;
-  border-radius: var(--sd-radius);
+  border-radius: 14px;
   cursor: pointer;
   box-shadow: var(--sd-elev-1);
   text-align: left;
   position: relative;
+  transition:
+    border-color var(--sd-duration) var(--sd-ease),
+    background-color var(--sd-duration) var(--sd-ease),
+    box-shadow var(--sd-duration) var(--sd-ease);
 }
 .drop:hover,
 .drop:focus-visible,
@@ -87,6 +91,7 @@
   border-color: var(--sd-accent);
   background: var(--sd-accent-soft);
   outline: none;
+  box-shadow: 0 0 0 4px rgba(44, 160, 28, 0.12), var(--sd-shadow-hover);
 }
 .dropFilled {
   border-style: solid;
@@ -129,11 +134,14 @@
   width: var(--sd-space-8);
   height: var(--sd-space-8);
   border-radius: 50%;
-  background: var(--sd-accent-soft);
-  color: var(--sd-accent);
+  background: var(--sd-accent);
+  color: #fff;
   display: grid;
   place-items: center;
   flex-shrink: 0;
+  box-shadow:
+    0 0 0 6px rgba(44, 160, 28, 0.12),
+    0 6px 14px rgba(44, 160, 28, 0.22);
 }
 .dropIcon svg { width: 20px; height: 20px; }
 .dropTitle {
