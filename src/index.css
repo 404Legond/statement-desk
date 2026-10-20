@@ -19,8 +19,11 @@ body {
   color: var(--sd-ink);
   background: var(--sd-bg);
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
   line-height: 1.45;
   font-variant-numeric: tabular-nums;
+  font-feature-settings: "kern" 1, "calt" 1, "tnum" 1;
 }
 
 button,

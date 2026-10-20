@@ -66,7 +66,13 @@ export function Workspace({ transactions, onAdd, onUpdate, onDelete, onMove, onI
             <section key={type} className={styles.emptyPanel} aria-label={type === "income" ? "Income" : "Expenditures"}>
               <h2 className={styles.emptyTitle}>{type === "income" ? "Income" : "Expenditures"}</h2>
               <div className={styles.emptyBody}>
-                <div className={styles.emptyMark} aria-hidden>{type === "income" ? "↓" : "↑"}</div>
+                <div className={`${styles.emptyMark} ${type === "income" ? styles.emptyIn : styles.emptyOut}`} aria-hidden>
+                  {type === "income" ? (
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5M7 10l5-5 5 5" /></svg>
+                  ) : (
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5v14M7 14l5 5 5-5" /></svg>
+                  )}
+                </div>
                 <p className={styles.emptyHead}>No transactions yet</p>
                 <p className={styles.emptyText}>
                   {type === "income"
@@ -86,7 +92,7 @@ export function Workspace({ transactions, onAdd, onUpdate, onDelete, onMove, onI
       ) : (<>
       <div className={styles.toolbar}>
         <div className={styles.search}>
-          <span aria-hidden>⌕</span>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
           <input type="search" placeholder="Filter this ledger…" value={query}
             onChange={(e) => setQuery(e.target.value)} aria-label="Filter transactions" />
         </div>

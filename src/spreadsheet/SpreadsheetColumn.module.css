@@ -135,8 +135,8 @@
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum";
   font-weight: 600;
-  font-family: var(--sd-font-mono), var(--sd-font);
-  font-size: 12.5px;
+  font-family: var(--sd-font);
+  font-size: 13px;
   padding-right: 14px !important;
 }
 .desc { display: table-cell; }
@@ -179,7 +179,7 @@
 .amount .cellInput {
   text-align: right;
   font-variant-numeric: tabular-nums;
-  font-family: var(--sd-font-mono), var(--sd-font);
+  font-family: var(--sd-font);
   padding-right: 14px;
 }
 

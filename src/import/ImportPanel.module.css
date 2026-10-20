@@ -74,7 +74,7 @@
   flex-shrink: 0;
   padding: var(--sd-space-4) var(--sd-space-5);
   background: var(--sd-surface);
-  border: 2px dashed var(--sd-border-strong);
+  border: 1.5px dashed #c5cad3;
   border-radius: var(--sd-radius);
   cursor: pointer;
   box-shadow: var(--sd-elev-1);
@@ -138,8 +138,9 @@
 .dropIcon svg { width: 20px; height: 20px; }
 .dropTitle {
   margin: 0;
-  font-weight: var(--sd-weight-semibold);
-  font-size: var(--sd-text-md);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  font-size: 16px;
   line-height: var(--sd-leading-tight);
   color: var(--sd-navy);
   max-width: 100%;

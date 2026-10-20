@@ -39,7 +39,7 @@ function Icon({ name }: { name: string }) {
   const common = { width: 22, height: 22, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.7, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
   switch (name) {
     case "plus":
-      return <svg {...common} width={24} height={24}><circle cx="12" cy="12" r="9" strokeWidth={1.6} /><path d="M12 8v8M8 12h8" strokeWidth={2} /></svg>;
+      return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>;
     case "home":
       return <svg {...common}><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></svg>;
     case "feed":
@@ -144,7 +144,21 @@ export function AppShell({
     <div className={styles.shell}>
       <header className={styles.topbar}>
         <div className={styles.brandBlock}>
-          <span className={styles.mark} aria-hidden>SD</span>
+          <span className={styles.mark} aria-hidden>
+            <svg width="28" height="28" viewBox="0 0 32 32" fill="none">
+              <rect width="32" height="32" rx="8" fill="#17324D" />
+              <rect x="5.5" y="6.5" width="9.5" height="19" rx="1.6" fill="#F4FBF3" />
+              <rect x="17" y="6.5" width="9.5" height="19" rx="1.6" fill="#FFF5F5" />
+              <rect x="7.4" y="10" width="5.6" height="1.5" rx="0.75" fill="#2CA01C" />
+              <rect x="7.4" y="13.2" width="5.6" height="1.5" rx="0.75" fill="#2CA01C" />
+              <rect x="7.4" y="16.4" width="3.6" height="1.5" rx="0.75" fill="#8FCB86" />
+              <rect x="18.9" y="10" width="5.6" height="1.5" rx="0.75" fill="#D64545" />
+              <rect x="18.9" y="13.2" width="5.6" height="1.5" rx="0.75" fill="#D64545" />
+              <rect x="18.9" y="16.4" width="3.6" height="1.5" rx="0.75" fill="#E7A8A8" />
+            </svg>
+          </span>
+          <span className={styles.wordmark}>Statement Desk</span>
+          <span className={styles.brandRule} aria-hidden />
           <button type="button" className={styles.workspace} aria-haspopup="dialog" onClick={() => setProfileOpen(true)}>
             <span className={styles.workspaceName}>{profile.workspaceName || "Personal workspace"}</span>
             <Icon name="chevron" />
@@ -156,7 +170,7 @@ export function AppShell({
           <input
             ref={searchRef}
             type="search"
-            placeholder="Search transactions, merchants, and more"
+            placeholder="Search transactions, accounts, and categories"
             value={searchQuery}
             onChange={(e) => onSearchChange?.(e.target.value)}
             aria-label="Search transactions"
@@ -274,7 +288,17 @@ export function AppShell({
         </nav>
 
         <div className={styles.sidebarFoot}>
-          <p className={styles.privacyHint}>Private · local only</p>
+          <button
+            type="button"
+            className={`${styles.navItem} ${profileOpen ? styles.navItemActive : ""}`}
+            onClick={() => setProfileOpen(true)}
+            aria-label="Customize workspace"
+            title="Customize"
+          >
+            <span className={styles.navIcon} aria-hidden><Icon name="customize" /></span>
+            <span className={styles.navLabel}>Customize</span>
+          </button>
+          <p className={styles.privacyHint}><span className={styles.privacyDot} aria-hidden />Private · local only</p>
         </div>
       </aside>
 

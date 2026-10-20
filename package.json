@@ -12,6 +12,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@fontsource/nunito-sans": "^5.3.0",
     "idb": "^8.0.4",
     "pdfjs-dist": "^4.10.38",
     "react": "^19.2.8",
