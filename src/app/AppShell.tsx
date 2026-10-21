@@ -272,18 +272,6 @@ export function AppShell({
           ))}
         </nav>
 
-        <div className={styles.sidebarFoot}>
-          <button
-            type="button"
-            className={`${styles.navItem} ${profileOpen ? styles.navItemActive : ""}`}
-            onClick={() => setProfileOpen(true)}
-            aria-label="Customize workspace"
-            title="Customize"
-          >
-            <span className={styles.navIcon} aria-hidden><Icon name="customize" /></span>
-            <span className={styles.navLabel}>Customize</span>
-          </button>
-        </div>
       </aside>
 
       <main className={styles.main} data-page={active}>

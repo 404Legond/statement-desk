@@ -701,7 +701,7 @@
   position: absolute;
   inset: 0 auto 0 0;
   width: 4px;
-  background: linear-gradient(180deg, #2ca01c, #0d9488);
+  background: var(--sd-accent);
 }
 .onboardMain {
   display: flex;

@@ -169,6 +169,7 @@ export function Home({ transactions, onNavigate, onAdd }: Props) {
     { id: "ledger" as const, label: "Needs review", tone: "amber", icon: "review", review: true },
     { id: "ledger" as const, label: "Net cash flow", tone: "slate", icon: "cashflow" },
   ];
+  const emptyCarousel = carousel.slice(0, 4);
 
   if (isEmpty) {
     return (
@@ -179,7 +180,7 @@ export function Home({ transactions, onNavigate, onAdd }: Props) {
         </header>
 
         <div className={styles.carousel} role="navigation" aria-label="Shortcuts">
-          {carousel.map((item, i) => (
+          {emptyCarousel.map((item, i) => (
             <button key={`${item.label}-${i}`} type="button" className={styles.tile} onClick={() => onNavigate(item.id)}>
               <IconCircle tone={item.tone}><TileIcon kind={item.icon} /></IconCircle>
               <span className={styles.tileLabel}>{item.label}</span>
@@ -226,24 +227,6 @@ export function Home({ transactions, onNavigate, onAdd }: Props) {
             </section>
           ))}
         </div>
-
-        <section className={styles.quickBand} aria-label="Quick actions">
-          <h2 className={styles.bandTitle}>Quick actions</h2>
-          <div className={styles.quickGrid}>
-            {[
-              { label: "Import statement", hint: "PDF or image", id: "import" as const, icon: "import" },
-              { label: "Open ledger", hint: "Income & spend", id: "ledger" as const, icon: "ledger" },
-              { label: "Categories", hint: "Rules & labels", id: "categories" as const, icon: "categories" },
-              { label: "Export", hint: "Tax statement & files", id: "export" as const, icon: "export" },
-            ].map((a) => (
-              <button key={a.label} type="button" className={styles.quickTile} onClick={() => onNavigate(a.id)}>
-                <span className={styles.quickIcon} aria-hidden><TileIcon kind={a.icon} /></span>
-                <span className={styles.quickLabel}>{a.label}</span>
-                <span className={styles.quickHint}>{a.hint}</span>
-              </button>
-            ))}
-          </div>
-        </section>
 
         <section className={`${styles.widget} ${styles.recentEmpty}`} aria-labelledby="recent-empty-title">
           <div className={styles.widgetHead}>

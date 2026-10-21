@@ -24,7 +24,8 @@ describe("empty DB — no demo data", () => {
     expect(screen.getByText(/Cash flow by month will chart here/)).toBeTruthy();
     expect(container.textContent).not.toMatch(/\$\d/);
     expect(container.textContent).not.toMatch(/sample/i);
-    expect(screen.getByText("Quick actions")).toBeTruthy();
+    expect(screen.queryByText("Quick actions")).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Import statement" }).length).toBeGreaterThan(0);
     expect(screen.queryByText("Private by design")).toBeNull();
     expect(screen.getByText(/No transactions yet/)).toBeTruthy();
   });
