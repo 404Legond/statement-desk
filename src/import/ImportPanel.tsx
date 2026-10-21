@@ -9,6 +9,7 @@ import {
 } from "../storage/db";
 import type { Transaction } from "../types";
 import { isValidDate, parseAmount } from "../spreadsheet/engine";
+import { SendByPhoneModal } from "../phone/SendByPhoneModal";
 import styles from "./ImportPanel.module.css";
 import {
   candidatesFromText,
@@ -95,6 +96,7 @@ export function ImportPanel() {
   const [confirmedCount, setConfirmedCount] = useState(0);
   const [reviewFilter, setReviewFilter] = useState<"all" | "kept" | "duplicates">("all");
   const [pendingConfirm, setPendingConfirm] = useState(false);
+  const [sendPhoneOpen, setSendPhoneOpen] = useState(false);
 
   const keptCount = useMemo(() => candidates.filter((c) => c.keep).length, [candidates]);
   const dupCount = useMemo(() => candidates.filter((c) => c.duplicate).length, [candidates]);
@@ -448,16 +450,22 @@ export function ImportPanel() {
                   <span>PNG</span>
                 </div>
               </div>
-              <button
-                type="button"
-                className={styles.dropBrowse}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  input.current?.click();
-                }}
-              >
-                Choose file
-              </button>
+              <div className={styles.dropActions} onClick={(e) => e.stopPropagation()}>
+                <button
+                  type="button"
+                  className={styles.dropBrowse}
+                  onClick={() => input.current?.click()}
+                >
+                  Choose file
+                </button>
+                <button
+                  type="button"
+                  className={styles.dropPhone}
+                  onClick={() => setSendPhoneOpen(true)}
+                >
+                  Send by phone
+                </button>
+              </div>
             </div>
           )}
           <input
@@ -471,6 +479,16 @@ export function ImportPanel() {
             }}
           />
         </div>
+
+        {sendPhoneOpen ? (
+          <SendByPhoneModal
+            onClose={() => setSendPhoneOpen(false)}
+            onFile={(f) => {
+              setSendPhoneOpen(false);
+              void takeFile(f);
+            }}
+          />
+        ) : null}
 
         {statusMsg && (
           <div

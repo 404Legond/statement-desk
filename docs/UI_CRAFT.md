@@ -52,7 +52,7 @@ Skills order before any UI touch: **Professional UI designer → Software engine
    - Validate on commit: invalid cells stay open with `aria-invalid`, red inset ring and a one-line `role="alert"` message; never silently drop input.
    - Totals computed in integer cents (`engine.totals`) and pinned in a footer strip; selection swaps header to bulk actions with a count.
    - Empty state explains what belongs in the column plus one primary action; filtered-empty is a distinct, quieter message. No demo rows.
-3. **Import** — drop zone + review table + side rail; same card radius/shadow as Home.
+3. **Import** — drop zone + review table + side rail; same card radius/shadow as Home. **Send by phone** opens a QR pairing dialog; phone opens a mobile upload page and the file lands in the desktop Import flow.
 4. **Categories** — live rules table + apply; suggest-only (never overwrite set categories).
 5. **Export** — Income & Expenditure tax statement (annual + monthly Excel) plus live CSV / XLSX / PDF / JSON / QB CSV downloads generated in-browser.
 

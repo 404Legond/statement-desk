@@ -116,6 +116,13 @@
   flex-direction: column;
   gap: var(--sd-space-1);
 }
+.dropActions {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
 .dropBrowse {
   flex-shrink: 0;
   height: var(--sd-control-h-lg);
@@ -130,6 +137,22 @@
   box-shadow: var(--sd-elev-1);
 }
 .dropBrowse:hover { background: var(--sd-accent-hover); }
+.dropPhone {
+  height: var(--sd-control-h-lg);
+  padding: 0 var(--sd-space-5);
+  border-radius: var(--sd-radius-pill);
+  border: 1px solid var(--sd-border-strong);
+  background: var(--sd-surface);
+  color: var(--sd-ink);
+  font-size: var(--sd-text-md);
+  font-weight: var(--sd-weight-semibold);
+  cursor: pointer;
+}
+.dropPhone:hover {
+  border-color: var(--sd-link);
+  color: var(--sd-link);
+  background: #f7f8fa;
+}
 .dropIcon {
   width: var(--sd-space-8);
   height: var(--sd-space-8);
@@ -692,7 +715,7 @@
 @media (max-width: 640px) {
   .howGrid { grid-template-columns: 1fr; }
   .dropEmpty { flex-wrap: wrap; }
-  .dropBrowse { width: 100%; }
+  .dropActions, .dropBrowse, .dropPhone { width: 100%; }
 }
 
 /* No review rows: collapse to content height — no reserved empty table */

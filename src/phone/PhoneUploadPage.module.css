@@ -1,0 +1,107 @@
+.page {
+  min-height: 100vh;
+  min-height: 100dvh;
+  box-sizing: border-box;
+  background: #f4f5f8;
+  font-family: var(--sd-font, system-ui, sans-serif);
+  color: #212326;
+  padding: 20px 20px 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.brand {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.sub {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: #6b6c72;
+  font-weight: 500;
+}
+.main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 480px;
+  width: 100%;
+  margin: 0 auto;
+}
+.title {
+  margin: 8px 0 0;
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1.15;
+}
+.lead {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: #6b6c72;
+  font-weight: 500;
+}
+.drop {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 120px;
+  padding: 20px;
+  border: 1.5px dashed #c5cad3;
+  border-radius: 14px;
+  background: #fff;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+}
+.drop:disabled { opacity: 0.6; cursor: default; }
+.drop strong { font-size: 16px; font-weight: 700; }
+.fileName {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fileMeta { font-size: 13px; color: #6b6c72; font-weight: 500; }
+.primary {
+  height: 48px;
+  border: 0;
+  border-radius: 999px;
+  background: #2ca01c;
+  color: #fff;
+  font: 700 15px var(--sd-font, system-ui, sans-serif);
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(44, 160, 28, 0.22);
+}
+.primary:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.primary:not(:disabled):active { background: #249018; }
+.status {
+  margin: 0;
+  min-height: 1.3em;
+  font-size: 13px;
+  font-weight: 600;
+  color: #0077c5;
+}
+.err {
+  margin: 0;
+  min-height: 1.3em;
+  font-size: 13px;
+  font-weight: 600;
+  color: #c0392b;
+}
