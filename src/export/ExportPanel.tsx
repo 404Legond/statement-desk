@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { listTransactions } from "../storage/db";
-import type { Transaction } from "../types";
+import { loadCategories } from "../categories/store";
+import type { Category, Transaction } from "../types";
+import {
+  availableTaxYears,
+  buildTaxStatement,
+  buildTaxStatementExport,
+  formatTaxMoney,
+} from "../reports";
 import { downloadBlob } from "./download";
 import { buildExport, type ExportFormat } from "./formats";
 import { filterByRange, filterByScope, summarizeScope, type DateRange, type ExportScope } from "./scope";
@@ -36,26 +43,34 @@ function scopeLabel(scope: ExportScope): string {
   return SCOPES.find((s) => s.id === scope)?.label ?? scope;
 }
 
-/** Export workspace — scope + confirm, then local Blob download. */
+/** Export workspace — tax statement + ledger formats, then local Blob download. */
 export function ExportPanel() {
   const [rows, setRows] = useState<Transaction[] | null>(null);
+  const [categories, setCategories] = useState<Category[]>([]);
   const [scope, setScope] = useState<ExportScope>("all");
-  const [busy, setBusy] = useState<ExportFormat | null>(null);
+  const [busy, setBusy] = useState<ExportFormat | "tax-xlsx" | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [pending, setPending] = useState<ExportFormat | null>(null);
   const [range, setRange] = useState<DateRange>({});
+  const [taxYear, setTaxYear] = useState(2025);
+  const [taxView, setTaxView] = useState<"annual" | "monthly">("annual");
   const rangeInvalid = !!(range.from && range.to && range.from > range.to);
 
   const refresh = useCallback(async () => {
-    const txns = await listTransactions();
+    const [txns, cats] = await Promise.all([listTransactions(), loadCategories()]);
     setRows(txns);
+    setCategories(cats);
     return txns;
   }, []);
 
   useEffect(() => {
     let cancelled = false;
-    void listTransactions().then((txns) => {
-      if (!cancelled) setRows(txns);
+    void Promise.all([listTransactions(), loadCategories()]).then(([txns, cats]) => {
+      if (cancelled) return;
+      setRows(txns);
+      setCategories(cats);
+      const years = availableTaxYears(txns, 2025);
+      if (!years.includes(2025) && years[0]) setTaxYear(years[0]);
     });
     return () => {
       cancelled = true;
@@ -65,6 +80,12 @@ export function ExportPanel() {
   const ranged = useMemo(() => filterByRange(rows ?? [], range), [rows, range]);
   const scoped = useMemo(() => (rangeInvalid ? [] : filterByScope(ranged, scope)), [ranged, scope, rangeInvalid]);
   const summary = useMemo(() => summarizeScope(scoped), [scoped]);
+  const taxYears = useMemo(() => availableTaxYears(rows ?? [], 2025), [rows]);
+  const taxStatement = useMemo(
+    () => buildTaxStatement(rows ?? [], taxYear, categories),
+    [rows, taxYear, categories],
+  );
+  const monthLabels = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
   useEffect(() => {
     if (!pending) return;
@@ -102,6 +123,24 @@ export function ExportPanel() {
     [refresh, scope, range],
   );
 
+  const runTaxExport = useCallback(async () => {
+    setBusy("tax-xlsx");
+    setMessage(null);
+    try {
+      const txns = await refresh();
+      const cats = await loadCategories();
+      const { blob, filename, statement } = buildTaxStatementExport(txns, taxYear, cats);
+      downloadBlob(blob, filename);
+      setMessage(
+        `Downloaded ${filename} · tax year ${taxYear} · ${statement.rowCount} ledger rows · Statement + Monthly + Detail sheets`,
+      );
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : "Tax statement export failed.");
+    } finally {
+      setBusy(null);
+    }
+  }, [refresh, taxYear]);
+
   return (
     <div className={styles.page}>
       <section className={styles.main}>
@@ -109,6 +148,130 @@ export function ExportPanel() {
           <span className={styles.bannerDot} aria-hidden />
           Downloads stay on this device. Nothing is uploaded.
         </div>
+
+        <section className={styles.taxCard} aria-labelledby="tax-statement-title">
+          <div className={styles.cardHead}>
+            <span id="tax-statement-title">Income &amp; expenditure statement</span>
+            <span className={styles.muted}>Editable Excel · annual + monthly</span>
+          </div>
+          <div className={styles.taxToolbar}>
+            <label className={styles.taxYear}>
+              Tax year
+              <select
+                value={taxYear}
+                aria-label="Tax year"
+                onChange={(e) => setTaxYear(Number(e.target.value))}
+              >
+                {taxYears.map((y) => (
+                  <option key={y} value={y}>{y}</option>
+                ))}
+              </select>
+            </label>
+            <div className={styles.taxView} role="group" aria-label="Statement view">
+              <button
+                type="button"
+                className={taxView === "annual" ? styles.scopeActive : styles.scopeBtn}
+                aria-pressed={taxView === "annual"}
+                onClick={() => setTaxView("annual")}
+              >
+                Annual
+              </button>
+              <button
+                type="button"
+                className={taxView === "monthly" ? styles.scopeActive : styles.scopeBtn}
+                aria-pressed={taxView === "monthly"}
+                onClick={() => setTaxView("monthly")}
+              >
+                Monthly
+              </button>
+            </div>
+            <button
+              type="button"
+              className={styles.primary}
+              disabled={busy !== null}
+              onClick={() => void runTaxExport()}
+            >
+              {busy === "tax-xlsx" ? "Preparing…" : "Download Excel"}
+            </button>
+          </div>
+
+          {taxView === "annual" ? (
+            <div className={styles.taxPreview} role="table" aria-label={taxStatement.title}>
+              <p className={styles.taxTitle}>{taxStatement.title}</p>
+              <ul className={styles.taxLines}>
+                {taxStatement.lines.map((line) => (
+                  <li
+                    key={line.id}
+                    className={
+                      line.id === "total-expenses" || line.id === "net"
+                        ? styles.taxLineStrong
+                        : styles.taxLine
+                    }
+                  >
+                    <span>{line.label}</span>
+                    <span className={styles.mono}>{formatTaxMoney(line.cents)}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            <div className={styles.taxMonthlyWrap}>
+              <table className={styles.taxMonthly}>
+                <thead>
+                  <tr>
+                    <th scope="col">Line</th>
+                    {monthLabels.map((m) => (
+                      <th key={m} scope="col">{m}</th>
+                    ))}
+                    <th scope="col">Year</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {taxStatement.lines
+                    .filter((l) => l.id !== "total-expenses" && l.id !== "net")
+                    .map((line) => {
+                      const months =
+                        line.id === "income"
+                          ? taxStatement.monthly.byLine.income
+                          : taxStatement.monthly.byLine[line.id as keyof typeof taxStatement.monthly.byLine];
+                      const year = months.reduce((a, b) => a + b, 0);
+                      return (
+                        <tr key={line.id}>
+                          <th scope="row">{line.label}</th>
+                          {months.map((c, i) => (
+                            <td key={i} className={styles.mono}>{formatTaxMoney(c)}</td>
+                          ))}
+                          <td className={styles.mono}>{formatTaxMoney(year)}</td>
+                        </tr>
+                      );
+                    })}
+                  <tr className={styles.taxMonthlyTotal}>
+                    <th scope="row">Total expenses</th>
+                    {taxStatement.monthly.totalExpenses.map((c, i) => (
+                      <td key={i} className={styles.mono}>{formatTaxMoney(c)}</td>
+                    ))}
+                    <td className={styles.mono}>{formatTaxMoney(taxStatement.totalExpenseCents)}</td>
+                  </tr>
+                  <tr className={styles.taxMonthlyTotal}>
+                    <th scope="row">Income minus expenses</th>
+                    {taxStatement.monthly.net.map((c, i) => (
+                      <td key={i} className={styles.mono}>{formatTaxMoney(c)}</td>
+                    ))}
+                    <td className={styles.mono}>{formatTaxMoney(taxStatement.netCents)}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          <p className={styles.taxHint}>
+            Vendor rules map stores like Home Depot → Supplies and materials, Boost Mobile → Phone and internet.
+            Apply rules from Categories, then download. Workbook includes Statement, Monthly, and Detail sheets.
+            {taxStatement.uncategorizedSpendCount > 0
+              ? ` ${taxStatement.uncategorizedSpendCount} spend row${taxStatement.uncategorizedSpendCount === 1 ? "" : "s"} still uncategorized.`
+              : null}
+          </p>
+        </section>
 
         <div className={styles.scopeBar} role="group" aria-label="Export scope">
           {SCOPES.map((s) => (
@@ -197,6 +360,12 @@ export function ExportPanel() {
       </section>
 
       <aside className={styles.side}>
+        <p className={styles.h}>Tax statement</p>
+        <ul className={styles.facts}>
+          <li>Annual I&amp;E lines for the selected tax year</li>
+          <li>Monthly sheet breaks each line across Jan–Dec</li>
+          <li>Detail sheet lists every ledger row with its statement line</li>
+        </ul>
         <p className={styles.h}>Before you download</p>
         <ul className={styles.facts}>
           <li>Pick a scope so you know exactly which rows leave the ledger view</li>

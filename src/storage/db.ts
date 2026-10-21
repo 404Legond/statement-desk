@@ -10,7 +10,7 @@ export type StoredStatement = {
   blob?: Blob;
   createdAt: string;
 };
-import { DEFAULT_CATEGORIES } from "../categories/defaults";
+import { DEFAULT_CATEGORIES, DEFAULT_VENDOR_RULES } from "../categories/defaults";
 import { isBlankOrphanTransaction } from "./realData";
 
 const DB_NAME = "statement-desk";
@@ -61,13 +61,23 @@ export function getDb() {
 
 export async function ensureSeeded(): Promise<void> {
   const db = await getDb();
-  const count = await db.count("categories");
-  if (count === 0) {
+  // Merge missing defaults (tax-year categories) without wiping user-added ones.
+  const existingCats = await db.getAll("categories");
+  const have = new Set(existingCats.map((c) => c.id));
+  const missing = DEFAULT_CATEGORIES.filter((c) => !have.has(c.id));
+  if (missing.length > 0) {
     const tx = db.transaction("categories", "readwrite");
-    await Promise.all([
-      ...DEFAULT_CATEGORIES.map((c) => tx.store.put(c)),
-      tx.done,
-    ]);
+    await Promise.all([...missing.map((c) => tx.store.put(c)), tx.done]);
+  }
+  // Fresh rules store gets vendor recognition (Home Depot → supplies, Boost → phone, …).
+  const ruleCount = await db.count("rules");
+  if (ruleCount === 0) {
+    const tx = db.transaction("rules", "readwrite");
+    await Promise.all([...DEFAULT_VENDOR_RULES.map((r) => tx.store.put(r)), tx.done]);
+    await db.put("meta", {
+      key: "rule-order",
+      value: DEFAULT_VENDOR_RULES.map((r) => r.id),
+    });
   }
   const meta = await db.get("meta", "app");
   if (!meta) {

@@ -43,6 +43,131 @@
   flex-shrink: 0;
 }
 
+.taxCard {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  background: var(--sd-surface);
+  border: 1px solid var(--sd-border);
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: var(--sd-shadow-card);
+}
+.taxToolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--sd-border);
+  background: #fafbfc;
+}
+.taxYear {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--sd-ink-secondary);
+}
+.taxYear select {
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--sd-border);
+  border-radius: var(--sd-radius-sm);
+  background: var(--sd-surface);
+  font: inherit;
+  font-weight: 600;
+  color: var(--sd-ink);
+}
+.taxView {
+  display: inline-flex;
+  gap: 6px;
+  margin-right: auto;
+}
+.taxPreview {
+  padding: 18px 20px 8px;
+}
+.taxTitle {
+  margin: 0 0 14px;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--sd-ink);
+}
+.taxLines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+.taxLine,
+.taxLineStrong {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: baseline;
+  min-height: 32px;
+  padding: 6px 0;
+  border-bottom: 1px solid #eef0f3;
+  font-size: 14px;
+  color: var(--sd-ink);
+}
+.taxLineStrong {
+  font-weight: 700;
+  border-bottom-color: var(--sd-border);
+  margin-top: 4px;
+}
+.taxHint {
+  margin: 0;
+  padding: 12px 16px 14px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--sd-ink-muted);
+  border-top: 1px solid #eef0f3;
+}
+.taxMonthlyWrap {
+  overflow: auto;
+  padding: 0 0 4px;
+}
+.taxMonthly {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.taxMonthly th,
+.taxMonthly td {
+  padding: 8px 8px;
+  border-bottom: 1px solid #eef0f3;
+  text-align: right;
+  white-space: nowrap;
+}
+.taxMonthly th:first-child,
+.taxMonthly td:first-child,
+.taxMonthly tbody th {
+  text-align: left;
+  font-weight: 600;
+  color: var(--sd-ink);
+  position: sticky;
+  left: 0;
+  background: var(--sd-surface);
+}
+.taxMonthly thead th {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--sd-ink-muted);
+  background: #fafbfc;
+}
+.taxMonthlyTotal th,
+.taxMonthlyTotal td {
+  font-weight: 700;
+  border-top: 1px solid var(--sd-border);
+}
+
 .card {
   flex: 0 0 auto;
   display: flex;
