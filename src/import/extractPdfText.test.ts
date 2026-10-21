@@ -31,6 +31,7 @@ describe("markDuplicates", () => {
     description: "GROCERY MART",
     amount: 45.67,
     type: "expenditure",
+    category: "gen-exp",
     confidence: "medium",
     keep: true,
   };
@@ -56,6 +57,7 @@ describe("markDuplicates re-check after edit", () => {
     date: "2026-01-05",
     description: "Coffee Shop",
     type: "expenditure" as const,
+    category: "gen-exp",
     confidence: "medium" as const,
     keep: true,
   };

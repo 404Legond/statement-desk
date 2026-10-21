@@ -69,7 +69,7 @@ export async function ensureSeeded(): Promise<void> {
     const tx = db.transaction("categories", "readwrite");
     await Promise.all([...missing.map((c) => tx.store.put(c)), tx.done]);
   }
-  // Fresh rules store gets vendor recognition (Home Depot → supplies, Boost → phone, …).
+  // Fresh rules store gets vendor recognition; existing stores pick up missing brain rules.
   const ruleCount = await db.count("rules");
   if (ruleCount === 0) {
     const tx = db.transaction("rules", "readwrite");
@@ -78,6 +78,17 @@ export async function ensureSeeded(): Promise<void> {
       key: "rule-order",
       value: DEFAULT_VENDOR_RULES.map((r) => r.id),
     });
+  } else {
+    const existingRules = await db.getAll("rules");
+    const haveIds = new Set(existingRules.map((r) => r.id));
+    const missingRules = DEFAULT_VENDOR_RULES.filter((r) => !haveIds.has(r.id));
+    if (missingRules.length > 0) {
+      const tx = db.transaction(["rules", "meta"], "readwrite");
+      await Promise.all([...missingRules.map((r) => tx.objectStore("rules").put(r)), tx.done]);
+      const orderRow = (await db.get("meta", "rule-order")) as { key: string; value: string[] } | undefined;
+      const order = [...(orderRow?.value ?? existingRules.map((r) => r.id)), ...missingRules.map((r) => r.id)];
+      await db.put("meta", { key: "rule-order", value: order });
+    }
   }
   const meta = await db.get("meta", "app");
   if (!meta) {

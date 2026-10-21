@@ -110,7 +110,11 @@ describe("tax statement", () => {
       DEFAULT_VENDOR_RULES,
       DEFAULT_CATEGORIES,
     );
-    expect(home?.category).toBe("supplies-and-materials");
+    expect(home?.category).toBe("supply");
+    expect(resolveTaxLineId({ type: "expenditure", category: "supply" })).toBe("supplies-and-materials");
+    expect(resolveTaxLineId({ type: "expenditure", category: "gen-exp" })).toBe("other-business-expenses");
+    expect(resolveTaxLineId({ type: "expenditure", category: "sub" })).toBe("other-business-expenses");
+    expect(resolveTaxLineId({ type: "expenditure", category: "fees" })).toBe("other-business-expenses");
     const boost = matchRule(
       { description: "BOOST MOBILE *PAYMENT", type: "expenditure" },
       DEFAULT_VENDOR_RULES,
