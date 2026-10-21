@@ -41,9 +41,13 @@ Open the URL Vite prints (usually `http://localhost:5173`).
 
 ```bash
 npm test          # Vitest
-npm run build     # production build
+npm run build     # production build (bumps ordered build # in build-number.json)
 npm run preview   # serve the build
 ```
+
+### Soft updates
+
+Each production build writes `version.json` with an ordered build number (`#12`, `#13`, …). Open tabs poll that file and show **Would you like to update?** — nothing refreshes until you press **Update**. Your ledger stays in IndexedDB; the current screen (nav + search) is restored after the update.
 
 ## Privacy
 
