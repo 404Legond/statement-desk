@@ -105,3 +105,58 @@
   font-weight: 600;
   color: #c0392b;
 }
+.dropActive {
+  border-color: #2ca01c;
+  background: #f3faf1;
+}
+.fieldBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+.fieldLabel {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #6b6c72;
+}
+.textInput {
+  height: 44px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid #c5cad3;
+  background: #fff;
+  font: 500 15px var(--sd-font, system-ui, sans-serif);
+  color: #212326;
+}
+.textInput:focus-visible {
+  outline: none;
+  border-color: #0077c5;
+  box-shadow: 0 0 0 3px rgba(0, 119, 197, 0.16);
+}
+.previewCard {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px;
+  border-radius: 14px;
+  border: 1px solid #d9dde5;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+.previewCard strong {
+  font-size: 15px;
+  font-weight: 700;
+}
+.danger {
+  height: 48px;
+  border: 0;
+  border-radius: 999px;
+  background: #c0392b;
+  color: #fff;
+  font: 700 15px var(--sd-font, system-ui, sans-serif);
+  cursor: pointer;
+}
+.danger:hover { background: #a93226; }

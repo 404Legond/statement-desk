@@ -19,21 +19,28 @@ export function isControlMsg(data: unknown): data is ControlMsg {
   return !!data && typeof data === "object" && (data as ControlMsg).v === 1 && "kind" in (data as object);
 }
 
-export function phoneUploadUrl(hostId: string): string {
-  const u = new URL(window.location.href);
-  u.search = "";
-  u.hash = "";
-  u.searchParams.set("send", hostId);
-  return u.toString();
-}
-
 export function readSendHostId(): string | null {
   try {
     const id = new URLSearchParams(window.location.search).get("send");
+    // Relay rooms are 32-hex; PeerJS ids are broader.
     return id && /^[a-zA-Z0-9_-]{3,64}$/.test(id) ? id : null;
   } catch {
     return null;
   }
+}
+
+/** Workspace claim links use ?claim=<32-hex room id>. */
+export function readClaimRoomId(): string | null {
+  try {
+    const id = new URLSearchParams(window.location.search).get("claim");
+    return id && /^[a-f0-9]{32}$/.test(id) ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+export function isRelayRoomId(id: string): boolean {
+  return /^[a-f0-9]{32}$/.test(id);
 }
 
 /** Reassemble binary chunks after a meta message. */

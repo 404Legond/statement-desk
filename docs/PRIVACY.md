@@ -15,7 +15,10 @@ Statement Desk is designed so bank data never leaves the user’s machine.
 - **pdf.js worker** (`pdfjs-dist/build/pdf.worker.min.mjs`): bundled by Vite into the production build and loaded from the app origin via `import.meta.url`. Used only for local PDF text extraction in Import. Do not set `cMapUrl`, `standardFontDataUrl`, or any remote `workerSrc` — no CDN / third-party fetches.
 - **Optional future:** WASM / model weights for on-device OCR, **bundled in this repository** and loaded from the same origin—not downloaded from a third-party API at runtime
 - User-initiated file download (export) via the browser download mechanism (local blob URLs)
-- **Send by phone (user-initiated):** WebRTC peer link between this browser and the user’s phone. A short-lived pairing broker (PeerJS) helps the two browsers find each other; **statement file bytes go over the peer data channel**, not through Statement Desk servers. Closing the Send by phone dialog ends the link. Do not add cloud OCR, sync of the ledger, or analytics on this path.
+- **Cross-device transfer (user-initiated):** Preferred path is the local **phone-relay** (`npm run phone-relay`): an ephemeral in-memory room (TTL ~15 minutes).
+  - **Statement → Import:** other device PUTs one statement file; this browser GETs it once; room deleted.
+  - **Workspace move:** this browser uploads one **passphrase-encrypted** backup JSON; the other device claims it once via `?claim=` and restores after confirm. Passphrase never leaves the browsers.
+  - Optional PeerJS WebRTC remains as a statement-only fallback when `VITE_PHONE_RELAY` is unset. Do not add cloud OCR, always-on ledger sync, or analytics on this path.
 
 ## Storage
 

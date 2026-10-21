@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { SendWorkspaceModal } from "../phone/SendWorkspaceModal";
 import { decryptBackup, encryptBackup } from "../storage/backup";
 import { exportBackupData, importBackupData, type BackupData } from "../storage/db";
 import styles from "./ProfileSheet.module.css";
@@ -25,6 +26,7 @@ export function StorageSection({ compact = false }: { compact?: boolean }) {
   const [restore, setRestore] = useState<{ name: string; text: string; encrypted: boolean } | null>(null);
   const [restorePass, setRestorePass] = useState("");
   const [preview, setPreview] = useState<BackupData | null>(null);
+  const [sendDeviceOpen, setSendDeviceOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const mismatch = encrypt && pass2.length > 0 && pass !== pass2;
@@ -133,9 +135,17 @@ export function StorageSection({ compact = false }: { compact?: boolean }) {
           <button type="button" className={styles.primary} disabled={!canBackup} onClick={doBackup}>
             Download {encrypt ? "encrypted " : ""}backup
           </button>
+          <button type="button" className={styles.secondary} onClick={() => setSendDeviceOpen(true)}>
+            Send to another device
+          </button>
           {mismatch && <span className={styles.errText}>Passphrases don't match</span>}
         </div>
+        <p className={styles.fieldHint}>
+          Two laptops? Use Send to another device — encrypts this workspace, gives you a one-time link, and the other browser claims it.
+        </p>
       </div>
+
+      {sendDeviceOpen ? <SendWorkspaceModal onClose={() => setSendDeviceOpen(false)} /> : null}
 
       <div className={styles.subBlock}>
         <span className={styles.label}>Restore from file</span>

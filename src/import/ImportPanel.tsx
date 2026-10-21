@@ -12,6 +12,11 @@ import { isValidDate, parseAmount } from "../spreadsheet/engine";
 import { SendByPhoneModal } from "../phone/SendByPhoneModal";
 import styles from "./ImportPanel.module.css";
 import {
+  brainCategoryLabel,
+  nextBrainCategory,
+  suggestCategory,
+} from "./classifyType";
+import {
   candidatesFromText,
   extractPdfText,
   markDuplicates,
@@ -290,18 +295,21 @@ export function ImportPanel() {
     setBusy(true);
     try {
       const now = new Date().toISOString();
-      const rows: Transaction[] = kept.map((c) => ({
-        id: crypto.randomUUID(),
-        date: c.date,
-        description: c.description,
-        amount: c.amount,
-        type: c.type,
-        category: "",
-        needsReview: true,
-        sourceStatementId: statementId ?? undefined,
-        createdAt: now,
-        updatedAt: now,
-      }));
+      const rows: Transaction[] = kept.map((c) => {
+        const category = (c.category || "").trim();
+        return {
+          id: crypto.randomUUID(),
+          date: c.date,
+          description: c.description,
+          amount: c.amount,
+          type: c.type,
+          category,
+          needsReview: !category,
+          sourceStatementId: statementId ?? undefined,
+          createdAt: now,
+          updatedAt: now,
+        };
+      });
       await upsertTransactions(rows);
       if (!keep && statementId) {
         // Privacy: drop the original file once rows are saved unless the user chose to keep it.
@@ -309,8 +317,11 @@ export function ImportPanel() {
       }
       setConfirmedCount(rows.length);
       setProcessState("confirmed");
+      const auto = rows.filter((r) => r.category).length;
       setStatusMsg(
-        `Added ${rows.length} row${rows.length === 1 ? "" : "s"} to the ledger. Marked Needs review until categories are set.`,
+        auto
+          ? `Added ${rows.length} row${rows.length === 1 ? "" : "s"} — ${auto} auto-categorized (Fees / Supply / Sub / Gen Exp…). Review anything that looks off.`
+          : `Added ${rows.length} row${rows.length === 1 ? "" : "s"} to the ledger. Marked Needs review until categories are set.`,
       );
     } catch (e) {
       setProcessState("error");
@@ -463,7 +474,7 @@ export function ImportPanel() {
                   className={styles.dropPhone}
                   onClick={() => setSendPhoneOpen(true)}
                 >
-                  Send by phone
+                  From another device
                 </button>
               </div>
             </div>
@@ -592,84 +603,108 @@ export function ImportPanel() {
               <span>Date</span>
               <span>Description</span>
               <span>Type</span>
+              <span>Category</span>
               <span className={styles.r}>Amount</span>
               <span>Flag</span>
             </div>
           ) : null}
           {candidates.length > 0 ? (
-            visible.map((r) => (
-              <div key={r.key} className={styles.dataRow} data-dup={r.duplicate ? "true" : undefined}>
-                <label className={styles.keepCell}>
+            <div className={styles.tableBody} role="list" aria-label="Extracted statement rows">
+              {visible.map((r) => (
+                <div key={r.key} className={styles.dataRow} data-dup={r.duplicate ? "true" : undefined} role="listitem">
+                  <label className={styles.keepCell}>
+                    <input
+                      type="checkbox"
+                      checked={r.keep}
+                      disabled={processState === "confirmed"}
+                      onChange={() =>
+                        setCandidates((prev) =>
+                          prev.map((x) => (x.key === r.key ? { ...x, keep: !x.keep } : x)),
+                        )
+                      }
+                      aria-label={`Keep ${r.description}`}
+                    />
+                  </label>
                   <input
-                    type="checkbox"
-                    checked={r.keep}
+                    key={`${r.key}-d-${r.date}`}
+                    className={`${styles.descInput} ${styles.dateCell}`}
+                    defaultValue={r.date}
                     disabled={processState === "confirmed"}
-                    onChange={() =>
-                      setCandidates((prev) =>
-                        prev.map((x) => (x.key === r.key ? { ...x, keep: !x.keep } : x)),
-                      )
-                    }
-                    aria-label={`Keep ${r.description}`}
+                    aria-label={`Date for ${r.description}`}
+                    title="YYYY-MM-DD"
+                    onChange={(e) => {
+                      e.currentTarget.setAttribute("aria-invalid", isValidDate(e.currentTarget.value.trim()) ? "false" : "true");
+                    }}
+                    onBlur={(e) => {
+                      const v = e.currentTarget.value.trim();
+                      if (!isValidDate(v)) { e.currentTarget.value = r.date; e.currentTarget.setAttribute("aria-invalid", "false"); return; }
+                      editRow(r.key, (x) => ({ ...x, date: v }));
+                    }}
                   />
-                </label>
-                <input
-                  key={`${r.key}-d-${r.date}`}
-                  className={`${styles.descInput} ${styles.dateCell}`}
-                  defaultValue={r.date}
-                  disabled={processState === "confirmed"}
-                  aria-label={`Date for ${r.description}`}
-                  title="YYYY-MM-DD"
-                  onChange={(e) => {
-                    e.currentTarget.setAttribute("aria-invalid", isValidDate(e.currentTarget.value.trim()) ? "false" : "true");
-                  }}
-                  onBlur={(e) => {
-                    const v = e.currentTarget.value.trim();
-                    if (!isValidDate(v)) { e.currentTarget.value = r.date; e.currentTarget.setAttribute("aria-invalid", "false"); return; }
-                    editRow(r.key, (x) => ({ ...x, date: v }));
-                  }}
-                />
-                <input
-                  className={styles.descInput}
-                  value={r.description}
-                  disabled={processState === "confirmed"}
-                  aria-label={`Description for ${r.date}`}
-                  aria-invalid={r.keep && !r.description.trim() ? true : undefined}
-                  onChange={(e) => {
-                    const v = e.target.value;
-                    editRow(r.key, (x) => ({ ...x, description: v }));
-                  }}
-                />
-                <button
-                  type="button"
-                  className={styles.typeBtn}
-                  disabled={processState === "confirmed"}
-                  onClick={() =>
-                    editRow(r.key, (x) => ({ ...x, type: x.type === "income" ? "expenditure" : "income" }))
-                  }
-                >
-                  {r.type === "income" ? "Income" : "Spend"}
-                </button>
-                <input
-                  key={`${r.key}-${r.amount}`}
-                  className={`${styles.descInput} ${styles.r}`}
-                  defaultValue={r.amount.toFixed(2)}
-                  inputMode="decimal"
-                  disabled={processState === "confirmed"}
-                  aria-label={`Amount for ${r.description}`}
-                  onChange={(e) => {
-                    e.currentTarget.setAttribute("aria-invalid", parseAmount(e.currentTarget.value) === null ? "true" : "false");
-                  }}
-                  onBlur={(e) => {
-                    const v = parseAmount(e.currentTarget.value);
-                    if (v === null) { e.currentTarget.value = r.amount.toFixed(2); e.currentTarget.setAttribute("aria-invalid", "false"); return; }
-                    editRow(r.key, (x) => ({ ...x, amount: v }));
-                  }}
-                />
-                <span className={r.duplicate ? styles.flagDup : styles.flag}>
-                  {r.duplicate ? "Duplicate" : r.confidence === "medium" ? "Check" : "Review"}
-                </span>
-              </div>
-            ))
+                  <input
+                    className={styles.descInput}
+                    value={r.description}
+                    disabled={processState === "confirmed"}
+                    aria-label={`Description for ${r.date}`}
+                    aria-invalid={r.keep && !r.description.trim() ? true : undefined}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      editRow(r.key, (x) => ({
+                        ...x,
+                        description: v,
+                        category: suggestCategory(v, x.type),
+                      }));
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className={styles.typeBtn}
+                    disabled={processState === "confirmed"}
+                    onClick={() =>
+                      editRow(r.key, (x) => {
+                        const type = x.type === "income" ? "expenditure" : "income";
+                        return { ...x, type, category: suggestCategory(x.description, type) };
+                      })
+                    }
+                  >
+                    {r.type === "income" ? "Income" : "Spend"}
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.typeBtn}
+                    disabled={processState === "confirmed"}
+                    title="Click to cycle category"
+                    onClick={() =>
+                      editRow(r.key, (x) => ({
+                        ...x,
+                        category: nextBrainCategory(x.category || "", x.type),
+                      }))
+                    }
+                  >
+                    {brainCategoryLabel(r.category || "")}
+                  </button>
+                  <input
+                    key={`${r.key}-${r.amount}`}
+                    className={`${styles.descInput} ${styles.r}`}
+                    defaultValue={r.amount.toFixed(2)}
+                    inputMode="decimal"
+                    disabled={processState === "confirmed"}
+                    aria-label={`Amount for ${r.description}`}
+                    onChange={(e) => {
+                      e.currentTarget.setAttribute("aria-invalid", parseAmount(e.currentTarget.value) === null ? "true" : "false");
+                    }}
+                    onBlur={(e) => {
+                      const v = parseAmount(e.currentTarget.value);
+                      if (v === null) { e.currentTarget.value = r.amount.toFixed(2); e.currentTarget.setAttribute("aria-invalid", "false"); return; }
+                      editRow(r.key, (x) => ({ ...x, amount: v }));
+                    }}
+                  />
+                  <span className={r.duplicate ? styles.flagDup : styles.flag}>
+                    {r.duplicate ? "Duplicate" : r.category ? "Auto" : r.confidence === "medium" ? "Check" : "Review"}
+                  </span>
+                </div>
+              ))}
+            </div>
           ) : (
             <div className={styles.emptyExtract} role="status">
               {!file ? (
@@ -837,7 +872,7 @@ export function ImportPanel() {
                   {dupCount === 1 ? "" : "s"} stay unchecked)
                 </>
               ) : null}
-              . Rows land as Needs review with empty category.
+              . Auto-fills Fees / Supply / Sub / Gen Exp when the wording is clear.
             </p>
             <div className={styles.confirmActions}>
               <button

@@ -4,8 +4,9 @@ import { CategoriesPanel } from "./categories/CategoriesPanel";
 import { ExportPanel } from "./export/ExportPanel";
 import { Home } from "./home/Home";
 import { ImportPanel } from "./import/ImportPanel";
+import { ClaimWorkspacePage } from "./phone/ClaimWorkspacePage";
 import { PhoneUploadPage } from "./phone/PhoneUploadPage";
-import { readSendHostId } from "./phone/transfer";
+import { readClaimRoomId, readSendHostId } from "./phone/transfer";
 import { Workspace } from "./spreadsheet/Workspace";
 import {
   clearDemoTransactions,
@@ -18,6 +19,7 @@ import type { Transaction } from "./types";
 
 export default function App() {
   const sendHost = readSendHostId();
+  const claimRoom = readClaimRoomId();
   const [nav, setNav] = useState<NavId>("home");
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [ready, setReady] = useState(false);
@@ -25,7 +27,7 @@ export default function App() {
   const [focusEditId, setFocusEditId] = useState<string | null>(null);
 
   useEffect(() => {
-    if (sendHost) return;
+    if (sendHost || claimRoom) return;
     let cancelled = false;
     (async () => {
       await ensureSeeded();
@@ -40,7 +42,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [sendHost]);
+  }, [sendHost, claimRoom]);
 
   /** Silent IndexedDB write — no top-bar status chrome. */
   const persist = useCallback(async <T,>(job: () => Promise<T>): Promise<T | undefined> => {
@@ -98,6 +100,10 @@ export default function App() {
 
   if (sendHost) {
     return <PhoneUploadPage hostId={sendHost} />;
+  }
+
+  if (claimRoom) {
+    return <ClaimWorkspacePage roomId={claimRoom} />;
   }
 
   if (!ready) return null;

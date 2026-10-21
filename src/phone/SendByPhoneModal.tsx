@@ -2,7 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { BrandMark } from "../brand/BrandMark";
 import { HostSession, type HostStatus } from "./hostSession";
-import { phoneUploadUrl } from "./transfer";
+import {
+  createRelayRoom,
+  downloadRelayFile,
+  phoneUploadUrl,
+  pollRelayRoom,
+  relayEnabled,
+} from "./relay";
 import { qrDataUrl } from "./qr";
 import styles from "./SendByPhoneModal.module.css";
 
@@ -11,51 +17,137 @@ type Props = {
   onFile: (file: File) => void;
 };
 
+type UiStatus =
+  | { phase: "starting" }
+  | { phase: "waiting" }
+  | { phase: "connected" }
+  | { phase: "receiving"; progress: number; name: string }
+  | { phase: "error"; message: string };
+
+/** Receive a statement from a phone or another laptop into Import. */
 export function SendByPhoneModal({ onClose, onFile }: Props) {
-  const [status, setStatus] = useState<HostStatus>({ phase: "starting" });
+  const [status, setStatus] = useState<UiStatus>({ phase: "starting" });
   const [qr, setQr] = useState<string | null>(null);
   const [link, setLink] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
   const onFileRef = useRef(onFile);
   const onCloseRef = useRef(onClose);
   onFileRef.current = onFile;
   onCloseRef.current = onClose;
 
   useEffect(() => {
-    const session = new HostSession();
+    let cancelled = false;
+    let peer: HostSession | null = null;
+    let timer: number | undefined;
     let finished = false;
-    const off = session.onStatus((s) => {
-      setStatus(s);
-      if (s.phase === "waiting") {
-        const url = phoneUploadUrl(s.peerId);
-        setLink(url);
-        void qrDataUrl(url).then(setQr).catch(() => setQr(null));
+
+    const finish = (file: File) => {
+      if (finished || cancelled) return;
+      finished = true;
+      onFileRef.current(file);
+      onCloseRef.current();
+    };
+
+    const runRelay = async () => {
+      setStatus({ phase: "starting" });
+      const room = await createRelayRoom();
+      if (cancelled) return;
+      const url = phoneUploadUrl(room.id);
+      setLink(url);
+      try {
+        setQr(await qrDataUrl(url));
+      } catch {
+        setQr(null);
       }
-      if (s.phase === "done" && !finished) {
-        finished = true;
-        onFileRef.current(s.file);
-        session.close();
-        onCloseRef.current();
-      }
-    });
-    session.start();
+      setStatus({ phase: "waiting" });
+
+      const tick = async () => {
+        if (cancelled || finished) return;
+        try {
+          const st = await pollRelayRoom(room.id);
+          if (cancelled || finished) return;
+          if (st.status === "ready") {
+            setStatus({ phase: "receiving", progress: 0.5, name: st.name });
+            const file = await downloadRelayFile(room.id);
+            setStatus({ phase: "receiving", progress: 1, name: st.name });
+            finish(file);
+            return;
+          }
+        } catch (e) {
+          if (!cancelled) setStatus({ phase: "error", message: (e as Error).message });
+          return;
+        }
+        timer = window.setTimeout(() => void tick(), 1200);
+      };
+      timer = window.setTimeout(() => void tick(), 1000);
+    };
+
+    const runPeer = () => {
+      peer = new HostSession();
+      peer.onStatus((s: HostStatus) => {
+        if (cancelled) return;
+        if (s.phase === "waiting") {
+          const url = phoneUploadUrl(s.peerId);
+          setLink(url);
+          void qrDataUrl(url)
+            .then((d) => !cancelled && setQr(d))
+            .catch(() => setQr(null));
+          setStatus({ phase: "waiting" });
+        } else if (s.phase === "connected") {
+          setStatus({ phase: "connected" });
+        } else if (s.phase === "receiving") {
+          setStatus({ phase: "receiving", progress: s.progress, name: s.name });
+        } else if (s.phase === "done") {
+          finish(s.file);
+        } else if (s.phase === "error") {
+          setStatus({ phase: "error", message: s.message });
+        } else if (s.phase === "starting") {
+          setStatus({ phase: "starting" });
+        }
+      });
+      peer.start();
+    };
+
+    if (relayEnabled()) {
+      void runRelay().catch((e) => {
+        if (!cancelled) {
+          setStatus({ phase: "error", message: (e as Error).message || "Relay unavailable." });
+        }
+      });
+    } else {
+      runPeer();
+    }
+
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onCloseRef.current();
     };
     document.addEventListener("keydown", onKey);
     return () => {
-      off();
-      session.close();
+      cancelled = true;
+      if (timer) window.clearTimeout(timer);
+      peer?.close();
       document.removeEventListener("keydown", onKey);
     };
   }, []);
 
+  const copy = async () => {
+    if (!link) return;
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setStatus({ phase: "error", message: "Could not copy — select the link and copy manually." });
+    }
+  };
+
   const statusLine =
     status.phase === "starting"
-      ? "Starting secure link…"
+      ? "Starting link…"
       : status.phase === "waiting"
-        ? "Waiting for your phone…"
+        ? "Waiting for your other device…"
         : status.phase === "connected"
-          ? "Phone connected — pick a statement on your phone"
+          ? "Connected — pick a statement on the other device"
           : status.phase === "receiving"
             ? `Receiving ${status.name}… ${Math.round(status.progress * 100)}%`
             : status.phase === "error"
@@ -72,7 +164,7 @@ export function SendByPhoneModal({ onClose, onFile }: Props) {
       <div className={styles.dialog} role="dialog" aria-modal="true" aria-labelledby="sd-send-phone-title">
         <header className={styles.header}>
           <h2 id="sd-send-phone-title" className={styles.title}>
-            Send by phone
+            From another device
           </h2>
           <button type="button" className={styles.close} aria-label="Close" onClick={onClose}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
@@ -84,7 +176,7 @@ export function SendByPhoneModal({ onClose, onFile }: Props) {
         <div className={styles.body}>
           <div className={styles.qrWrap}>
             {qr ? (
-              <img src={qr} alt="QR code to open Send by phone on your mobile device" className={styles.qr} />
+              <img src={qr} alt="QR code to open upload on another device" className={styles.qr} />
             ) : (
               <div className={styles.qrPlaceholder} aria-hidden>
                 <BrandMark size={40} />
@@ -92,9 +184,25 @@ export function SendByPhoneModal({ onClose, onFile }: Props) {
             )}
           </div>
           <div className={styles.copy}>
-            <p className={styles.lead}>Scan with your phone camera to open a mobile upload page.</p>
+            <p className={styles.lead}>Pull a statement from your phone or other laptop.</p>
+            <ol className={styles.steps}>
+              <li>
+                <span className={styles.stepNum}>1</span>
+                <span>On the other device, open the link (scan QR or paste it).</span>
+              </li>
+              <li>
+                <span className={styles.stepNum}>2</span>
+                <span>Choose the PDF or photo there and tap Send.</span>
+              </li>
+              <li>
+                <span className={styles.stepNum}>3</span>
+                <span>It lands in Import on this computer — nothing stays on the relay.</span>
+              </li>
+            </ol>
             <p className={styles.hint}>
-              Your statement moves between this browser and your phone. Close this window to end the link.
+              {relayEnabled()
+                ? "Uses a short-lived private room. Close this window to cancel."
+                : "Direct browser link (PeerJS). Both devices need network access. Close this window to end the link."}
             </p>
             <p
               className={status.phase === "error" ? styles.statusErr : styles.status}
@@ -105,7 +213,7 @@ export function SendByPhoneModal({ onClose, onFile }: Props) {
             </p>
             {link ? (
               <p className={styles.linkRow}>
-                <span className={styles.linkLabel}>Or open on your phone</span>
+                <span className={styles.linkLabel}>Link for the other device</span>
                 <code className={styles.linkCode}>{link}</code>
               </p>
             ) : null}
@@ -113,6 +221,9 @@ export function SendByPhoneModal({ onClose, onFile }: Props) {
         </div>
 
         <footer className={styles.footer}>
+          <button type="button" className={styles.primaryBtn} disabled={!link} onClick={() => void copy()}>
+            {copied ? "Copied" : "Copy link"}
+          </button>
           <button type="button" className={styles.secondary} onClick={onClose}>
             Cancel
           </button>

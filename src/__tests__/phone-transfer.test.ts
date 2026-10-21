@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { FileAssembler, phoneUploadUrl, readSendHostId } from "../phone/transfer";
+import { FileAssembler, isRelayRoomId, readClaimRoomId, readSendHostId } from "../phone/transfer";
+import { phoneUploadUrl } from "../phone/relay";
 
 describe("phone transfer", () => {
   it("reassembles chunked files", () => {
@@ -21,13 +22,25 @@ describe("phone transfer", () => {
     expect(() => a.finish()).toThrow(/Incomplete/);
   });
 
-  it("builds and reads send host urls", () => {
-    const url = phoneUploadUrl("abc_12-Z");
-    expect(url).toContain("send=abc_12-Z");
+  it("reads send host ids and builds phone urls", () => {
+    expect(isRelayRoomId("a".repeat(32))).toBe(true);
+    expect(isRelayRoomId("not-a-relay-id")).toBe(false);
     const prev = window.location.href;
-    window.history.replaceState({}, "", url);
+    window.history.replaceState({}, "", "/?send=abc_12-Z");
     expect(readSendHostId()).toBe("abc_12-Z");
+    const url = phoneUploadUrl("deadbeef".repeat(4), "https://relay.example");
+    expect(url).toContain("send=");
+    expect(url).toContain("relay=https%3A%2F%2Frelay.example");
     window.history.replaceState({}, "", prev);
-    expect(readSendHostId()).toBeNull();
+  });
+
+  it("reads claim room ids for workspace handoff", () => {
+    const prev = window.location.href;
+    const id = "ab".repeat(16);
+    window.history.replaceState({}, "", `/?claim=${id}&relay=https://relay.example`);
+    expect(readClaimRoomId()).toBe(id);
+    window.history.replaceState({}, "", "/?claim=not-hex");
+    expect(readClaimRoomId()).toBeNull();
+    window.history.replaceState({}, "", prev);
   });
 });

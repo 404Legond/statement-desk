@@ -10,6 +10,19 @@ No login. No cloud sync. No analytics. All data stays in your browser (IndexedDB
 
 Open that link in any browser. Anonymous host deploys expire after ~14 days unless claimed; for a permanent GitHub Pages URL, merge to `main`, then set **Settings → Pages → Source: GitHub Actions** (repo must be public, or on a plan that includes Pages for private repos).
 
+### Cross-device send (relay)
+
+Phone or second laptop → Import (**From another device**), or move the whole workspace (**Settings → Backup → Send to another device**).
+
+```bash
+npm run phone-relay          # http://localhost:8787
+# optional public tunnel, then build the web app with:
+VITE_PHONE_RELAY=https://your-relay.example npm run build
+npx flypod update ./dist
+```
+
+Dev shortcut without rebuilding: open the app with `?relay=https://your-relay.example`.
+
 Redeploy a fresh preview from this repo:
 
 ```bash
