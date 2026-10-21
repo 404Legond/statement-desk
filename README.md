@@ -6,7 +6,7 @@ No login. No cloud sync. No analytics. All data stays in your browser (IndexedDB
 
 ## Live site
 
-**https://67f60bf93abd44d1.flypod.page**
+**https://98b553f6c1ac49d8.flypod.page**
 
 Open that link in any browser. Anonymous host deploys expire after ~14 days unless claimed; for a permanent GitHub Pages URL, merge to `main`, then set **Settings → Pages → Source: GitHub Actions** (repo must be public, or on a plan that includes Pages for private repos).
 
@@ -14,7 +14,7 @@ Redeploy a fresh preview from this repo:
 
 ```bash
 npm run build
-npx flypod ./dist
+npx flypod update ./dist   # or: npx flypod ./dist
 ```
 
 ## Quick start (local)
