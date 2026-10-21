@@ -86,11 +86,8 @@ export function UpdatePrompt({ nav, searchQuery, flush, intervalMs }: Props) {
     <div className={styles.wrap} role="status" aria-live="polite">
       <div className={styles.card}>
         <div className={styles.copy}>
-          <p className={styles.title}>Would you like to update?</p>
+          <p className={styles.title}>Update available?</p>
           <p className={styles.meta}>{formatUpdateLabel(remote)}</p>
-          <p className={styles.hint}>
-            Your ledger stays saved. We’ll restore this screen after the update.
-          </p>
         </div>
         <div className={styles.actions}>
           <button
