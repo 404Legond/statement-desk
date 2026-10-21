@@ -299,8 +299,8 @@ export function Home({ transactions, onNavigate, onAdd, lastSavedAt = null }: Pr
       <header className={styles.hero}>
         <h1 className={styles.greeting}>{greetingFor()}{fname ? `, ${fname}` : ""}!</h1>
         <p className={styles.subtitle}>
-          Your ledger is saved in this browser
-          {savedLabel ? ` · last saved ${savedLabel}` : ""}. Pick up where you left off.
+          Pick up where you left off
+          {savedLabel ? ` · ${savedLabel}` : ""}.
         </p>
         <div className={styles.onboardActions} style={{ marginTop: 12 }}>
           <button type="button" className={styles.btnPrimary} onClick={() => onNavigate("ledger")}>
