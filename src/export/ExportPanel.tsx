@@ -1,12 +1,22 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listTransactions } from "../storage/db";
-import { loadCategories } from "../categories/store";
+import { loadCategories, saveCategories } from "../categories/store";
+import { addCategory } from "../categories/rules";
 import type { Category, Transaction } from "../types";
 import {
+  EXPENSE_LINE_PRESETS,
   availableTaxYears,
   buildTaxStatement,
   buildTaxStatementExport,
+  customLinesAsDefs,
   formatTaxMoney,
+  getYearWorksheet,
+  loadWorksheetStore,
+  parseMoneyToCents,
+  saveWorksheetStore,
+  setYearWorksheet,
+  slugLineId,
+  type YearWorksheet,
 } from "../reports";
 import { downloadBlob } from "./download";
 import { buildExport, type ExportFormat } from "./formats";
@@ -39,11 +49,13 @@ const SCOPES: { id: ExportScope; label: string }[] = [
   { id: "needsReview", label: "Needs review" },
 ];
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
 function scopeLabel(scope: ExportScope): string {
   return SCOPES.find((s) => s.id === scope)?.label ?? scope;
 }
 
-/** Export workspace — tax statement + ledger formats, then local Blob download. */
+/** Export workspace — editable tax worksheet + ledger formats. */
 export function ExportPanel() {
   const [rows, setRows] = useState<Transaction[] | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -54,7 +66,19 @@ export function ExportPanel() {
   const [range, setRange] = useState<DateRange>({});
   const [taxYear, setTaxYear] = useState(2025);
   const [taxView, setTaxView] = useState<"annual" | "monthly">("annual");
+  const [worksheet, setWorksheet] = useState<YearWorksheet>({ customLines: [], overrides: {} });
+  const [addOpen, setAddOpen] = useState(false);
+  const [customName, setCustomName] = useState("");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [draft, setDraft] = useState("");
+  const addRef = useRef<HTMLDivElement>(null);
   const rangeInvalid = !!(range.from && range.to && range.from > range.to);
+
+  const persistWorksheet = useCallback((year: number, next: YearWorksheet) => {
+    setWorksheet(next);
+    const store = setYearWorksheet(loadWorksheetStore(), year, next);
+    saveWorksheetStore(store);
+  }, []);
 
   const refresh = useCallback(async () => {
     const [txns, cats] = await Promise.all([listTransactions(), loadCategories()]);
@@ -70,22 +94,48 @@ export function ExportPanel() {
       setRows(txns);
       setCategories(cats);
       const years = availableTaxYears(txns, 2025);
-      if (!years.includes(2025) && years[0]) setTaxYear(years[0]);
+      const y = years.includes(2025) ? 2025 : years[0] ?? 2025;
+      setTaxYear(y);
+      setWorksheet(getYearWorksheet(loadWorksheetStore(), y));
     });
     return () => {
       cancelled = true;
     };
   }, []);
 
+  useEffect(() => {
+    setWorksheet(getYearWorksheet(loadWorksheetStore(), taxYear));
+    setEditingId(null);
+    setAddOpen(false);
+  }, [taxYear]);
+
+  useEffect(() => {
+    if (!addOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (!addRef.current?.contains(e.target as Node)) setAddOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [addOpen]);
+
   const ranged = useMemo(() => filterByRange(rows ?? [], range), [rows, range]);
   const scoped = useMemo(() => (rangeInvalid ? [] : filterByScope(ranged, scope)), [ranged, scope, rangeInvalid]);
   const summary = useMemo(() => summarizeScope(scoped), [scoped]);
   const taxYears = useMemo(() => availableTaxYears(rows ?? [], 2025), [rows]);
-  const taxStatement = useMemo(
-    () => buildTaxStatement(rows ?? [], taxYear, categories),
-    [rows, taxYear, categories],
+  const extraLines = useMemo(() => customLinesAsDefs(worksheet), [worksheet]);
+  const taxOpts = useMemo(
+    () => ({ categories, extraLines, overrides: worksheet.overrides }),
+    [categories, extraLines, worksheet.overrides],
   );
-  const monthLabels = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const taxStatement = useMemo(
+    () => buildTaxStatement(rows ?? [], taxYear, taxOpts),
+    [rows, taxYear, taxOpts],
+  );
+  const editedCount = taxStatement.lines.filter((l) => l.edited).length;
+  const existingLineIds = useMemo(
+    () => new Set(taxStatement.lineDefs.map((l) => l.id)),
+    [taxStatement.lineDefs],
+  );
 
   useEffect(() => {
     if (!pending) return;
@@ -96,6 +146,83 @@ export function ExportPanel() {
     return () => window.removeEventListener("keydown", onKey);
   }, [pending, busy]);
   const total = rows?.length ?? null;
+
+  const beginEdit = (id: string, cents: number) => {
+    setEditingId(id);
+    setDraft((Math.abs(cents) / 100).toFixed(2));
+  };
+
+  const commitEdit = (id: string) => {
+    const cents = parseMoneyToCents(draft);
+    setEditingId(null);
+    if (cents === null) return;
+    const line = taxStatement.lines.find((l) => l.id === id);
+    if (!line || line.kind === "total" || line.kind === "net") return;
+    if (cents === line.ledgerCents) {
+      const { [id]: _, ...rest } = worksheet.overrides;
+      persistWorksheet(taxYear, { ...worksheet, overrides: rest });
+      return;
+    }
+    persistWorksheet(taxYear, {
+      ...worksheet,
+      overrides: { ...worksheet.overrides, [id]: cents },
+    });
+  };
+
+  const resetEdits = () => {
+    persistWorksheet(taxYear, { ...worksheet, overrides: {} });
+  };
+
+  const ensureCategory = async (id: string, name: string) => {
+    let cats = await loadCategories();
+    if (!cats.some((c) => c.id === id || c.name.toLowerCase() === name.toLowerCase())) {
+      try {
+        cats = addCategory(cats, name, "expenditure");
+        // Prefer stable id matching tax line when possible
+        const created = cats[cats.length - 1];
+        if (created && created.id !== id && !cats.some((c) => c.id === id)) {
+          cats = cats.map((c) => (c.id === created.id ? { ...c, id } : c));
+        }
+        await saveCategories(cats);
+      } catch {
+        /* name may already exist */
+        cats = await loadCategories();
+      }
+    }
+    setCategories(cats);
+    return cats;
+  };
+
+  const addExpenseLine = async (label: string) => {
+    const name = label.trim();
+    if (!name) return;
+    const taken = [...existingLineIds, ...worksheet.customLines.map((l) => l.id)];
+    const id = slugLineId(name, taken);
+    if (existingLineIds.has(id) || worksheet.customLines.some((l) => l.id === id)) {
+      setMessage(`“${name}” is already on the statement.`);
+      setAddOpen(false);
+      return;
+    }
+    await ensureCategory(id, name);
+    persistWorksheet(taxYear, {
+      ...worksheet,
+      customLines: [...worksheet.customLines, { id, label: name }],
+    });
+    setAddOpen(false);
+    setCustomName("");
+    setTaxView("annual");
+    setEditingId(id);
+    setDraft("0.00");
+    setMessage(`Added “${name}” — enter an amount, then download when ready.`);
+  };
+
+  const removeCustomLine = (id: string) => {
+    const { [id]: _, ...overrides } = worksheet.overrides;
+    persistWorksheet(taxYear, {
+      customLines: worksheet.customLines.filter((l) => l.id !== id),
+      overrides,
+    });
+  };
 
   const runExport = useCallback(
     async (format: ExportFormat) => {
@@ -127,9 +254,13 @@ export function ExportPanel() {
     try {
       const txns = await refresh();
       const cats = await loadCategories();
-      const { blob, filename, statement } = buildTaxStatementExport(txns, taxYear, cats);
+      const yearSheet = getYearWorksheet(loadWorksheetStore(), taxYear);
+      const { blob, filename, statement } = buildTaxStatementExport(txns, taxYear, cats, {
+        extraLines: customLinesAsDefs(yearSheet),
+        overrides: yearSheet.overrides,
+      });
       downloadBlob(blob, filename);
-      setMessage(`Downloaded ${filename} · tax year ${taxYear} · ${statement.rowCount} rows · Statement, Monthly, Detail`);
+      setMessage(`Downloaded ${filename} · tax year ${taxYear} · ${statement.rowCount} rows`);
     } catch (err) {
       setMessage(err instanceof Error ? err.message : "Tax statement export failed.");
     } finally {
@@ -141,23 +272,41 @@ export function ExportPanel() {
     <div className={styles.page}>
       <section className={styles.main}>
         <section className={styles.taxCard} aria-labelledby="tax-statement-title">
-          <div className={styles.cardHead}>
-            <span id="tax-statement-title">Income &amp; expenditure statement</span>
-            <span className={styles.muted}>Excel · annual + monthly</span>
-          </div>
-          <div className={styles.taxToolbar}>
-            <label className={styles.taxYear}>
-              Tax year
-              <select
-                value={taxYear}
-                aria-label="Tax year"
-                onChange={(e) => setTaxYear(Number(e.target.value))}
+          <div className={styles.taxHero}>
+            <div>
+              <p className={styles.taxEyebrow}>Worksheet</p>
+              <h2 id="tax-statement-title" className={styles.taxHeading}>
+                Income &amp; expenditure
+              </h2>
+              <p className={styles.taxSub}>
+                Edit amounts and add expense lines before you download.
+              </p>
+            </div>
+            <div className={styles.taxHeroActions}>
+              <label className={styles.taxYear}>
+                <span>Tax year</span>
+                <select
+                  value={taxYear}
+                  aria-label="Tax year"
+                  onChange={(e) => setTaxYear(Number(e.target.value))}
+                >
+                  {taxYears.map((y) => (
+                    <option key={y} value={y}>{y}</option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="button"
+                className={styles.primary}
+                disabled={busy !== null}
+                onClick={() => void runTaxExport()}
               >
-                {taxYears.map((y) => (
-                  <option key={y} value={y}>{y}</option>
-                ))}
-              </select>
-            </label>
+                {busy === "tax-xlsx" ? "Preparing…" : "Download Excel"}
+              </button>
+            </div>
+          </div>
+
+          <div className={styles.taxToolbar}>
             <div className={styles.taxView} role="group" aria-label="Statement view">
               <button
                 type="button"
@@ -176,33 +325,117 @@ export function ExportPanel() {
                 Monthly
               </button>
             </div>
-            <button
-              type="button"
-              className={styles.primary}
-              disabled={busy !== null}
-              onClick={() => void runTaxExport()}
-            >
-              {busy === "tax-xlsx" ? "Preparing…" : "Download Excel"}
-            </button>
+            <div className={styles.taxTools} ref={addRef}>
+              {editedCount > 0 ? (
+                <button type="button" className={styles.ghostBtn} onClick={resetEdits}>
+                  Reset {editedCount} edit{editedCount === 1 ? "" : "s"}
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className={styles.ghostBtn}
+                aria-expanded={addOpen}
+                onClick={() => setAddOpen((o) => !o)}
+              >
+                Add expense line
+              </button>
+              {addOpen ? (
+                <div className={styles.addMenu} role="menu" aria-label="Add expense line">
+                  {EXPENSE_LINE_PRESETS.map((p) => (
+                    <button
+                      key={p.label}
+                      type="button"
+                      role="menuitem"
+                      className={styles.addItem}
+                      disabled={existingLineIds.has(slugLineId(p.label, []))}
+                      onClick={() => void addExpenseLine(p.label)}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                  <div className={styles.addCustom}>
+                    <input
+                      value={customName}
+                      placeholder="Custom expense name"
+                      aria-label="Custom expense name"
+                      onChange={(e) => setCustomName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") void addExpenseLine(customName);
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className={styles.btn}
+                      disabled={!customName.trim()}
+                      onClick={() => void addExpenseLine(customName)}
+                    >
+                      Add
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+            </div>
           </div>
 
           {taxView === "annual" ? (
-            <div className={styles.taxPreview} role="table" aria-label={taxStatement.title}>
+            <div className={styles.taxPreview}>
               <p className={styles.taxTitle}>{taxStatement.title}</p>
-              <ul className={styles.taxLines}>
-                {taxStatement.lines.map((line) => (
-                  <li
-                    key={line.id}
-                    className={
-                      line.id === "total-expenses" || line.id === "net"
-                        ? styles.taxLineStrong
-                        : styles.taxLine
-                    }
-                  >
-                    <span>{line.label}</span>
-                    <span className={styles.mono}>{formatTaxMoney(line.cents)}</span>
-                  </li>
-                ))}
+              <ul className={styles.taxLines} aria-label={taxStatement.title}>
+                {taxStatement.lines.map((line) => {
+                  const isTotal = line.kind === "total" || line.kind === "net";
+                  const custom = worksheet.customLines.some((c) => c.id === line.id);
+                  return (
+                    <li
+                      key={line.id}
+                      className={isTotal ? styles.taxLineStrong : styles.taxLine}
+                    >
+                      <span className={styles.taxLabel}>
+                        {line.label}
+                        {line.edited ? <em className={styles.editedTag}>Edited</em> : null}
+                        {custom ? (
+                          <button
+                            type="button"
+                            className={styles.removeLine}
+                            aria-label={`Remove ${line.label}`}
+                            onClick={() => removeCustomLine(line.id)}
+                          >
+                            Remove
+                          </button>
+                        ) : null}
+                      </span>
+                      {isTotal ? (
+                        <span className={styles.mono}>{formatTaxMoney(line.cents)}</span>
+                      ) : editingId === line.id ? (
+                        <input
+                          className={styles.taxInput}
+                          value={draft}
+                          autoFocus
+                          data-line-id={line.id}
+                          aria-label={`Amount for ${line.label}`}
+                          onFocus={(e) => e.currentTarget.select()}
+                          onChange={(e) => setDraft(e.target.value)}
+                          onBlur={() => commitEdit(line.id)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              commitEdit(line.id);
+                            }
+                            if (e.key === "Escape") setEditingId(null);
+                          }}
+                        />
+                      ) : (
+                        <button
+                          type="button"
+                          className={styles.taxAmountBtn}
+                          data-line-id={line.id}
+                          onClick={() => beginEdit(line.id, line.cents)}
+                        >
+                          <span className={styles.mono}>{formatTaxMoney(line.cents)}</span>
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           ) : (
@@ -211,7 +444,7 @@ export function ExportPanel() {
                 <thead>
                   <tr>
                     <th scope="col">Line</th>
-                    {monthLabels.map((m) => (
+                    {MONTHS.map((m) => (
                       <th key={m} scope="col">{m}</th>
                     ))}
                     <th scope="col">Year</th>
@@ -219,20 +452,16 @@ export function ExportPanel() {
                 </thead>
                 <tbody>
                   {taxStatement.lines
-                    .filter((l) => l.id !== "total-expenses" && l.id !== "net")
+                    .filter((l) => l.kind === "income" || l.kind === "expense")
                     .map((line) => {
-                      const months =
-                        line.id === "income"
-                          ? taxStatement.monthly.byLine.income
-                          : taxStatement.monthly.byLine[line.id as keyof typeof taxStatement.monthly.byLine];
-                      const year = months.reduce((a, b) => a + b, 0);
+                      const months = taxStatement.monthly.byLine[line.id] ?? Array.from({ length: 12 }, () => 0);
                       return (
                         <tr key={line.id}>
                           <th scope="row">{line.label}</th>
                           {months.map((c, i) => (
                             <td key={i} className={styles.mono}>{formatTaxMoney(c)}</td>
                           ))}
-                          <td className={styles.mono}>{formatTaxMoney(year)}</td>
+                          <td className={styles.mono}>{formatTaxMoney(line.cents)}</td>
                         </tr>
                       );
                     })}
@@ -255,14 +484,12 @@ export function ExportPanel() {
             </div>
           )}
 
-          {taxStatement.uncategorizedSpendCount > 0 ? (
-            <p className={styles.taxHint}>
-              {taxStatement.uncategorizedSpendCount} uncategorized spend row
-              {taxStatement.uncategorizedSpendCount === 1 ? "" : "s"} — apply rules in Categories or set them in the ledger.
-            </p>
-          ) : (
-            <p className={styles.taxHint}>Workbook sheets: Statement · Monthly · Detail</p>
-          )}
+          <p className={styles.taxHint}>
+            Click any amount to edit · Add intermittent, discretionary, or custom lines · Download uses your worksheet
+            {taxStatement.uncategorizedSpendCount > 0
+              ? ` · ${taxStatement.uncategorizedSpendCount} uncategorized spend row${taxStatement.uncategorizedSpendCount === 1 ? "" : "s"} in the ledger`
+              : ""}
+          </p>
         </section>
 
         <div className={styles.scopeBar} role="group" aria-label="Export scope">
@@ -303,7 +530,7 @@ export function ExportPanel() {
 
         <div className={styles.card}>
           <div className={styles.cardHead}>
-            <span>Export formats</span>
+            <span>Ledger formats</span>
             <span className={styles.muted}>
               Exporting{" "}
               <strong className={styles.mono}>{scoped.length.toLocaleString()}</strong>
@@ -352,7 +579,7 @@ export function ExportPanel() {
       </section>
 
       <aside className={styles.side}>
-        <p className={styles.h}>This year</p>
+        <p className={styles.h}>Worksheet</p>
         <dl className={styles.sideStats}>
           <div>
             <dt>Income</dt>
@@ -367,14 +594,14 @@ export function ExportPanel() {
             <dd className={styles.mono}>{formatTaxMoney(taxStatement.netCents)}</dd>
           </div>
           <div>
-            <dt>Rows</dt>
-            <dd className={styles.mono}>{taxStatement.rowCount}</dd>
+            <dt>Edits</dt>
+            <dd className={styles.mono}>{editedCount}</dd>
           </div>
         </dl>
         <p className={styles.h}>Ledger formats</p>
         <ul className={styles.facts}>
           <li>CSV · XLSX · PDF · JSON · QuickBooks CSV</li>
-          <li>Use scope chips and dates below</li>
+          <li>Scope chips and dates filter the ledger dump</li>
         </ul>
       </aside>
 

@@ -1,7 +1,12 @@
 import type { Category, Transaction } from "../types";
 import { buildXlsxWorkbook } from "../export/xlsxZip";
-import { TAX_EXPENSE_LINE_IDS, TAX_LINES, resolveTaxLineId } from "./taxLines";
-import { buildTaxStatement, centsToMoney, type TaxStatement } from "./taxStatement";
+import { BUILTIN_TAX_LINES, expenseLineIds, resolveTaxLineId, type TaxLineDef } from "./taxLines";
+import {
+  buildTaxStatement,
+  centsToMoney,
+  type BuildTaxOpts,
+  type TaxStatement,
+} from "./taxStatement";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -13,8 +18,12 @@ function statementSheet(stmt: TaxStatement): (string | number)[][] {
   return [
     [stmt.title],
     [],
-    ["Line", "Amount"],
-    ...stmt.lines.map((l) => [l.label, moneyCell(l.cents)]),
+    ["Line", "Amount", "Source"],
+    ...stmt.lines.map((l) => [
+      l.label,
+      moneyCell(l.cents),
+      l.kind === "total" || l.kind === "net" ? "" : l.edited ? "Edited" : "Ledger",
+    ]),
     [],
     ["Transactions in year", stmt.rowCount],
     ["Uncategorized spend rows", stmt.uncategorizedSpendCount],
@@ -24,52 +33,28 @@ function statementSheet(stmt: TaxStatement): (string | number)[][] {
 }
 
 function monthlySheet(stmt: TaxStatement): (string | number)[][] {
+  const expenseIds = expenseLineIds(stmt.lineDefs);
   const header: (string | number)[] = ["Line", ...MONTHS, "Year total"];
   const rows: (string | number)[][] = [header];
 
-  const incomeRow: (string | number)[] = ["Income"];
-  let incomeYear = 0;
-  for (let m = 0; m < 12; m++) {
-    const c = stmt.monthly.byLine.income[m];
-    incomeRow.push(moneyCell(c));
-    incomeYear += c;
-  }
-  incomeRow.push(moneyCell(incomeYear));
-  rows.push(incomeRow);
-
-  for (const id of TAX_EXPENSE_LINE_IDS) {
-    const label = TAX_LINES.find((l) => l.id === id)!.label;
+  const pushLine = (label: string, months: number[], year: number) => {
     const row: (string | number)[] = [label];
-    let year = 0;
-    for (let m = 0; m < 12; m++) {
-      const c = stmt.monthly.byLine[id][m];
-      row.push(moneyCell(c));
-      year += c;
-    }
+    for (let m = 0; m < 12; m++) row.push(moneyCell(months[m] ?? 0));
     row.push(moneyCell(year));
     rows.push(row);
+  };
+
+  pushLine("Income", stmt.monthly.byLine.income ?? [], stmt.incomeCents);
+
+  for (const id of expenseIds) {
+    const label = stmt.lineDefs.find((l) => l.id === id)?.label ?? id;
+    const months = stmt.monthly.byLine[id] ?? Array.from({ length: 12 }, () => 0);
+    const year = stmt.lines.find((l) => l.id === id)?.cents ?? months.reduce((a, b) => a + b, 0);
+    pushLine(label, months, year);
   }
 
-  const totalRow: (string | number)[] = ["Total expenses"];
-  let totalYear = 0;
-  for (let m = 0; m < 12; m++) {
-    const c = stmt.monthly.totalExpenses[m];
-    totalRow.push(moneyCell(c));
-    totalYear += c;
-  }
-  totalRow.push(moneyCell(totalYear));
-  rows.push(totalRow);
-
-  const netRow: (string | number)[] = ["Income minus expenses"];
-  let netYear = 0;
-  for (let m = 0; m < 12; m++) {
-    const c = stmt.monthly.net[m];
-    netRow.push(moneyCell(c));
-    netYear += c;
-  }
-  netRow.push(moneyCell(netYear));
-  rows.push(netRow);
-
+  pushLine("Total expenses", stmt.monthly.totalExpenses, stmt.totalExpenseCents);
+  pushLine("Income minus expenses", stmt.monthly.net, stmt.netCents);
   return rows;
 }
 
@@ -77,6 +62,7 @@ function detailSheet(
   txs: Transaction[],
   taxYear: number,
   categories?: Category[],
+  lineDefs: TaxLineDef[] = BUILTIN_TAX_LINES,
 ): (string | number)[][] {
   const names = new Map((categories ?? []).map((c) => [c.id, c.name]));
   const rows: (string | number)[][] = [
@@ -86,8 +72,8 @@ function detailSheet(
     .filter((t) => t.date.startsWith(`${taxYear}-`))
     .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
   for (const t of list) {
-    const lineId = resolveTaxLineId(t, names);
-    const lineLabel = TAX_LINES.find((l) => l.id === lineId)?.label ?? lineId;
+    const lineId = resolveTaxLineId(t, names, lineDefs);
+    const lineLabel = lineDefs.find((l) => l.id === lineId)?.label ?? lineId;
     const catLabel = names.get(t.category) ?? t.category ?? "";
     rows.push([
       t.date,
@@ -101,17 +87,17 @@ function detailSheet(
   return rows;
 }
 
-/** Editable multi-sheet workbook: Statement + Monthly + Detail. */
 export function toTaxStatementXlsx(
   txs: Transaction[],
   taxYear: number,
   categories?: Category[],
+  opts: Omit<BuildTaxOpts, "categories"> = {},
 ): Uint8Array {
-  const stmt = buildTaxStatement(txs, taxYear, categories);
+  const statement = buildTaxStatement(txs, taxYear, { ...opts, categories });
   return buildXlsxWorkbook([
-    { name: "Statement", rows: statementSheet(stmt) },
-    { name: "Monthly", rows: monthlySheet(stmt) },
-    { name: "Detail", rows: detailSheet(txs, taxYear, categories) },
+    { name: "Statement", rows: statementSheet(statement) },
+    { name: "Monthly", rows: monthlySheet(statement) },
+    { name: "Detail", rows: detailSheet(txs, taxYear, categories, statement.lineDefs) },
   ]);
 }
 
@@ -119,9 +105,10 @@ export function buildTaxStatementExport(
   txs: Transaction[],
   taxYear: number,
   categories?: Category[],
+  opts: Omit<BuildTaxOpts, "categories"> = {},
 ): { blob: Blob; filename: string; statement: TaxStatement } {
-  const statement = buildTaxStatement(txs, taxYear, categories);
-  const bytes = toTaxStatementXlsx(txs, taxYear, categories);
+  const statement = buildTaxStatement(txs, taxYear, { ...opts, categories });
+  const bytes = toTaxStatementXlsx(txs, taxYear, categories, opts);
   const copy = new Uint8Array(bytes.byteLength);
   copy.set(bytes);
   return {
@@ -133,7 +120,6 @@ export function buildTaxStatementExport(
   };
 }
 
-/** Plain-text preview matching the owner's guideline layout. */
 export function formatTaxStatementPreview(stmt: TaxStatement): string {
   const lines = [stmt.title, ""];
   for (const l of stmt.lines) {

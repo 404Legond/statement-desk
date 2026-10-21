@@ -1,9 +1,20 @@
-export { TAX_LINES, resolveTaxLineId, type TaxLineId } from "./taxLines";
+export {
+  BUILTIN_TAX_LINES,
+  EXPENSE_LINE_PRESETS,
+  TAX_LINES,
+  mergeTaxLines,
+  resolveTaxLineId,
+  slugLineId,
+  type TaxLineDef,
+  type TaxLineId,
+} from "./taxLines";
 export {
   availableTaxYears,
   buildTaxStatement,
   centsToMoney,
   formatTaxMoney,
+  scaleMonthsToTotal,
+  type BuildTaxOpts,
   type TaxStatement,
 } from "./taxStatement";
 export {
@@ -11,3 +22,13 @@ export {
   formatTaxStatementPreview,
   toTaxStatementXlsx,
 } from "./taxExport";
+export {
+  customLinesAsDefs,
+  getYearWorksheet,
+  loadWorksheetStore,
+  parseMoneyToCents,
+  saveWorksheetStore,
+  setYearWorksheet,
+  type YearWorksheet,
+  type WorksheetStore,
+} from "./worksheet";

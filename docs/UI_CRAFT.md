@@ -72,5 +72,5 @@ Skills order before any UI touch: **Professional UI designer → Software engine
 - **Rules preview before apply.** Each rule row shows a tabular `Fills` count (uncategorized rows it would fill now, first match wins); the Apply button states the exact total and is disabled when nothing would change. The tester names the winning rule number.
 - **Priority is visible.** Row `#` = evaluation order; ↑/↓ reorders and the Fills column updates live so the effect of reordering is obvious.
 - **Export says exactly what leaves.** Scope chips × optional inclusive date range; invalid range (`From` > `To`) sets `aria-invalid` and blocks export. Confirm dialog lists format, row count, date span, income/spend (whole-cent sums) and Needs-review count. Esc cancels.
-- **Tax I&E statement.** Tax-year picker → live annual/monthly preview → editable `.xlsx` with Statement + Monthly + Detail sheets. Vendor rules (Home Depot → supplies, Boost Mobile → phone, …) seed on a fresh rules store and stay suggest-only.
+- **Tax I&E worksheet.** Tax-year picker → editable annual amounts (click to override) → add intermittent / discretionary / custom expense lines → monthly view → Excel with Statement + Monthly + Detail. Edits persist per year in localStorage. Vendor rules stay suggest-only.
 - **No gray oceans.** Format card sizes to content (`flex: 0 0 auto`), no reserved min-height.

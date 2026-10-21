@@ -11,6 +11,8 @@ export const DEFAULT_CATEGORIES: Category[] = [
   { id: "advertising", name: "Advertising", kind: "expenditure" },
   { id: "insurance-and-licenses", name: "Insurance and licenses", kind: "expenditure" },
   { id: "phone-and-internet", name: "Phone and internet (business portion)", kind: "expenditure" },
+  { id: "intermittent-expenses", name: "Intermittent expenses", kind: "expenditure" },
+  { id: "discretionary-expenses", name: "Discretionary expenses", kind: "expenditure" },
   { id: "other-business-expenses", name: "Other business expenses", kind: "expenditure" },
   { id: "food", name: "Food", kind: "expenditure" },
   { id: "groceries", name: "Groceries", kind: "expenditure" },
