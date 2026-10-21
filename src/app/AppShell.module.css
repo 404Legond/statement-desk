@@ -423,21 +423,12 @@
   flex-direction: column;
   gap: 2px;
 }
-.createMenuLabel {
-  margin: 0;
-  padding: 8px 12px 6px;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--sd-ink-muted);
-}
 .createItem {
   display: flex;
   align-items: center;
   gap: 12px;
   width: 100%;
-  min-height: 42px;
+  min-height: 44px;
   padding: 0 12px;
   border: 0;
   border-radius: 10px;

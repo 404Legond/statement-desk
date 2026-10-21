@@ -682,47 +682,34 @@
   border: 1px solid #f0d48a;
 }
 
-/* ── Empty home ─────────────────────────────────────── */
+/* ── Empty home onboard ─────────────────────────────── */
 .onboard {
-  display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(280px, 1fr);
+  display: flex;
+  flex-direction: column;
   gap: 28px;
-  align-items: center;
   background: var(--sd-surface);
   border: 1px solid var(--sd-border);
-  border-radius: 16px;
+  border-radius: 12px;
   box-shadow: var(--sd-shadow-card);
-  padding: 32px 36px;
-  position: relative;
-  overflow: hidden;
-}
-.onboard::before {
-  content: "";
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 4px;
-  background: var(--sd-accent);
+  padding: 32px 36px 28px;
 }
 .onboardMain {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 10px;
+  gap: 12px;
+  max-width: 640px;
 }
-.heroIcon {
-  width: 52px;
-  height: 52px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  background: var(--sd-accent);
-  color: #fff;
-  box-shadow:
-    0 0 0 6px rgba(44, 160, 28, 0.12),
-    0 8px 18px rgba(44, 160, 28, 0.22);
+.onboardEyebrow {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--sd-ink-muted);
 }
 .onboardTitle {
-  margin: 4px 0 0;
+  margin: 0;
   font-size: 28px;
   font-weight: 700;
   letter-spacing: -0.035em;
@@ -731,13 +718,18 @@
 }
 .onboardText {
   margin: 0;
-  max-width: 48ch;
+  max-width: 52ch;
   font-size: 15px;
   line-height: 1.55;
   color: var(--sd-ink-secondary);
   font-weight: 500;
 }
-.onboardActions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.onboardActions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
 .btnPrimary, .btnGhost {
   font: inherit;
   height: 40px;
@@ -751,44 +743,49 @@
   background: var(--sd-accent);
   color: #fff;
   border: 0;
-  box-shadow: 0 2px 6px rgba(44, 160, 28, 0.25);
+  box-shadow: 0 1px 2px rgba(44, 160, 28, 0.2);
 }
 .btnPrimary:hover {
   background: var(--sd-accent-hover);
-  box-shadow: 0 4px 12px rgba(44, 160, 28, 0.28);
 }
 .btnGhost {
   background: #fff;
   color: var(--sd-ink);
   border: 1px solid #cfd3d8;
 }
-.btnGhost:hover { border-color: #393a3d; }
+.btnGhost:hover { border-color: #393a3d; background: #fafbfc; }
 
 .steps {
   list-style: none;
   margin: 0;
-  padding: 4px 0 4px 8px;
-  border-left: 1px solid #e6e8ec;
+  padding: 18px 20px;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0;
+  gap: 16px;
+  background: #f7f8fa;
+  border-radius: 10px;
 }
 .steps li {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: flex-start;
-  gap: 8px;
-  padding: 0 14px;
-  border-left: 1px solid #e6e8ec;
+  gap: 12px;
+  padding: 0;
+  border: 0;
+  min-width: 0;
 }
-.steps li:first-child { border-left: 0; padding-left: 18px; }
-.steps li div { display: flex; flex-direction: column; gap: 2px; }
-.steps li strong { font-size: 14px; font-weight: 700; color: var(--sd-ink); }
+.steps li div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.steps li strong {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--sd-ink);
+  letter-spacing: -0.01em;
+}
 .steps li span:not(.stepNum) {
   color: var(--sd-ink-muted);
   font-size: 13px;
-  line-height: 1.35;
-  font-weight: 600;
+  line-height: 1.4;
+  font-weight: 500;
 }
 .stepNum {
   flex: none;
@@ -798,10 +795,10 @@
   display: grid;
   place-items: center;
   font-size: 13px;
-  font-weight: 800;
-  background: var(--sd-accent-soft);
-  color: var(--sd-accent-dark);
-  box-shadow: inset 0 0 0 1px rgba(44, 160, 28, 0.16);
+  font-weight: 700;
+  background: #fff;
+  color: #167a12;
+  border: 1px solid rgba(44, 160, 28, 0.28);
 }
 
 .insightsEmpty {
@@ -925,12 +922,13 @@
   .funnelCol:nth-child(3) { border-left: 0; padding-left: 2px; }
 }
 @media (max-width: 960px) {
-  .feedRow, .insights, .glance, .onboard { grid-template-columns: 1fr; }
+  .feedRow, .insights, .glance { grid-template-columns: 1fr; }
   .quickGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .steps { border-left: 0; padding-left: 0; }
+  .steps { grid-template-columns: 1fr; gap: 14px; }
 }
 @media (max-width: 700px) {
   .insightsEmpty, .funnelCols, .quickGrid { grid-template-columns: 1fr; }
+  .onboard { padding: 24px 20px 20px; }
   .funnelCol, .funnelCol:first-child, .funnelCol:nth-child(3) {
     border-left: 0;
     padding: 12px 0 0;

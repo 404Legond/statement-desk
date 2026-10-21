@@ -190,21 +190,53 @@ export function Home({ transactions, onNavigate, onAdd }: Props) {
 
         <section className={styles.onboard} aria-labelledby="onboard-title">
           <div className={styles.onboardMain}>
-            <span className={styles.heroIcon} aria-hidden><TileIcon kind="import" /></span>
+            <p className={styles.onboardEyebrow}>Get started</p>
             <h2 id="onboard-title" className={styles.onboardTitle}>Bring in your first statement</h2>
             <p className={styles.onboardText}>
-              Import a bank or card statement and we’ll sort every line into income and expenditures.
+              Drop a bank or card statement, confirm the lines, and keep a clean income and expenditure ledger.
             </p>
             <div className={styles.onboardActions}>
-              <button type="button" className={styles.btnPrimary} onClick={() => onNavigate("import")}>Import statement</button>
-              <button type="button" className={styles.btnGhost} onClick={() => { onAdd("income"); onNavigate("ledger"); }}>Add income</button>
-              <button type="button" className={styles.btnGhost} onClick={() => { onAdd("expenditure"); onNavigate("ledger"); }}>Add expense</button>
+              <button type="button" className={styles.btnPrimary} onClick={() => onNavigate("import")}>
+                Import statement
+              </button>
+              <button
+                type="button"
+                className={styles.btnGhost}
+                onClick={() => { onAdd("income"); onNavigate("ledger"); }}
+              >
+                Add income
+              </button>
+              <button
+                type="button"
+                className={styles.btnGhost}
+                onClick={() => { onAdd("expenditure"); onNavigate("ledger"); }}
+              >
+                Add expense
+              </button>
             </div>
           </div>
           <ol className={styles.steps}>
-            <li><span className={styles.stepNum}>1</span><div><strong>Import</strong><span>Drop a statement file.</span></div></li>
-            <li><span className={styles.stepNum}>2</span><div><strong>Review</strong><span>Confirm flagged rows and categories.</span></div></li>
-            <li><span className={styles.stepNum}>3</span><div><strong>Export</strong><span>Download a clean spreadsheet.</span></div></li>
+            <li>
+              <span className={styles.stepNum} aria-hidden>1</span>
+              <div>
+                <strong>Import</strong>
+                <span>Upload a PDF or image</span>
+              </div>
+            </li>
+            <li>
+              <span className={styles.stepNum} aria-hidden>2</span>
+              <div>
+                <strong>Review</strong>
+                <span>Check amounts and categories</span>
+              </div>
+            </li>
+            <li>
+              <span className={styles.stepNum} aria-hidden>3</span>
+              <div>
+                <strong>Export</strong>
+                <span>Download tax-ready files</span>
+              </div>
+            </li>
           </ol>
         </section>
 

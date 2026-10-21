@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { BrandMark } from "../brand/BrandMark";
 import { initials, useProfile } from "../profile/profile";
 import { ProfileSheet } from "../profile/ProfileSheet";
 import styles from "./AppShell.module.css";
@@ -140,17 +141,7 @@ export function AppShell({
       <header className={styles.topbar}>
         <div className={styles.brandBlock}>
           <span className={styles.mark} aria-hidden>
-            <svg width="28" height="28" viewBox="0 0 32 32" fill="none">
-              <rect width="32" height="32" rx="8" fill="#17324D" />
-              <rect x="5.5" y="6.5" width="9.5" height="19" rx="1.6" fill="#F4FBF3" />
-              <rect x="17" y="6.5" width="9.5" height="19" rx="1.6" fill="#FFF5F5" />
-              <rect x="7.4" y="10" width="5.6" height="1.5" rx="0.75" fill="#2CA01C" />
-              <rect x="7.4" y="13.2" width="5.6" height="1.5" rx="0.75" fill="#2CA01C" />
-              <rect x="7.4" y="16.4" width="3.6" height="1.5" rx="0.75" fill="#8FCB86" />
-              <rect x="18.9" y="10" width="5.6" height="1.5" rx="0.75" fill="#D64545" />
-              <rect x="18.9" y="13.2" width="5.6" height="1.5" rx="0.75" fill="#D64545" />
-              <rect x="18.9" y="16.4" width="3.6" height="1.5" rx="0.75" fill="#E7A8A8" />
-            </svg>
+            <BrandMark size={28} />
           </span>
           <span className={styles.wordmark}>Statement Desk</span>
           <span className={styles.brandRule} aria-hidden />
@@ -218,7 +209,6 @@ export function AppShell({
                         const n = (i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
                         items[n]?.focus();
                       }}>
-                      <p className={styles.createMenuLabel} id="sd-create-label">New</p>
                       {CREATE_ITEMS.map((ci) => (
                         <button key={ci.label} type="button" role="menuitem" className={styles.createItem}
                           onClick={() => runCreate(ci.run)}>

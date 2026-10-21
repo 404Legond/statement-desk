@@ -26,7 +26,8 @@ Skills order before any UI touch: **Professional UI designer → Software engine
 - Money: tabular nums, right-aligned, mono-leaning amount columns. Shared baselines across metric columns.
 - Menus: portal + fixed position, 40px rows, section label, Escape/arrow keys, never clipped by overflow.
 - Profile: compact dialog (photo + name + workspace) with header / body / footer (Cancel + Save). Backup & restore stays behind a collapsed accordion. Opened from the top-bar avatar or workspace chip. Photo is a local resized JPEG data URL.
-- Create (+): soft green filled row in sidebar; menu lists Import / Add income / Add expense / Export.
+- Create (+): soft green filled row in sidebar; menu lists Import / Add income / Add expense / Export — no “New” section label.
+- Brand mark: navy rounded tile with a single ledger page + green accent line (shared `BrandMark`, matches favicon).
 - Autosave is silent — no “Saved / Saving / Not saved” chrome in the top bar.
 
 ## Don’t
