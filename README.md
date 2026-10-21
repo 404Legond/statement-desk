@@ -49,6 +49,10 @@ npm run preview   # serve the build
 
 Each production build writes `version.json` with an ordered build number (`#12`, `#13`, …). Open tabs poll that file and show **Would you like to update?** — nothing refreshes until you press **Update**. Your ledger stays in IndexedDB; the current screen (nav + search) is restored after the update.
 
+## How to use
+
+Start-to-finish: [docs/HOWTO.md](docs/HOWTO.md).
+
 ## Privacy
 
 See [docs/PRIVACY.md](docs/PRIVACY.md). Statement data must never be sent to external hosts. OCR assets, when added, will be bundled in-repo and loaded same-origin only.
