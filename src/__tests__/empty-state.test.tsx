@@ -24,8 +24,8 @@ describe("empty DB — no demo data", () => {
     expect(screen.getByText(/Cash flow by month will chart here/)).toBeTruthy();
     expect(container.textContent).not.toMatch(/\$\d/);
     expect(container.textContent).not.toMatch(/sample/i);
-    expect(screen.getByText("Private by design")).toBeTruthy();
     expect(screen.getByText("Quick actions")).toBeTruthy();
+    expect(screen.queryByText("Private by design")).toBeNull();
     expect(screen.getByText(/No transactions yet/)).toBeTruthy();
   });
   it("Home treats orphan blank Add-rows as empty (no charts / review queue)", () => {

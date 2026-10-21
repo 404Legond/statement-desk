@@ -129,9 +129,9 @@ export function AppShell({
     : "Export";
   const pageSub =
     active === "ledger" ? "Income and expenditures — edit cells inline, flag rows for review."
-    : active === "import" ? "Drop a statement. Extraction runs on this device — nothing is uploaded."
-    : active === "categories" ? "Suggest-only rules never overwrite a category you already set."
-    : active === "export" ? "Downloads are generated in this browser. Nothing is uploaded."
+    : active === "import" ? "Select a statement, extract lines, review, then confirm to the ledger."
+    : active === "categories" ? "Rules fill empty categories only — never overwrite one you set."
+    : active === "export" ? "Tax statements and ledger downloads for the scope you choose."
     : null;
 
   return (

@@ -39,6 +39,7 @@ Skills order before any UI touch: **Professional UI designer → Software engine
 - Fake seeded demo transactions. Owner policy: real data only.
 - Odd heights off the 8pt grid (38px search, 13px gaps, 22px titles that fight the shell).
 - Save-status pills, theme/sun toggles, or “Private · local only” badges in chrome.
+- Privacy sermon banners (“Nothing is uploaded”, “stays on this device”, “Local only” pills, Privacy FAQ side rails). Product copy stays terse and operational.
 
 ## Page checklist
 
@@ -63,7 +64,7 @@ Skills order before any UI touch: **Professional UI designer → Software engine
 1. **Staged, never one-shot.** Select → Extract → Review → Confirm is always visible; nothing reaches the ledger without an explicit Confirm of a reviewed set.
 2. **Exact duplicates excluded by default.** Matching date·amount·type·description rows are flagged, washed amber, and unchecked; the user can force-keep. Bulk "Keep non-duplicates / All / None" beats row-by-row clicking.
 3. **Validate inline, block confirm.** Date, description and amount are editable in the review grid; bad cells get `aria-invalid` red borders while typing and revert on blur; a kept row with a blank description blocks Confirm with a visible count. Confirm opens a summary dialog (kept / duplicates / local-only).
-4. **Privacy is a fact sheet, not a badge.** Rail states what is processed, where it lives (IndexedDB) and whether it leaves the device (never), next to the keep-original toggle.
+4. **No privacy FAQ chrome.** Import rail shows Tips + keep-original toggle. Product behavior stays local; the UI does not preach it on every panel.
 5. **Honest density.** Empty/zero states explain the next step and checklist; review shows kept counts and in/out totals in whole cents — never sample rows or fake money. Keyboard: Ctrl/⌘+Enter advances the stage.
 
 ## Categories / rules / Export (swarm)

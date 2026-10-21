@@ -686,40 +686,11 @@
   font: var(--sd-weight-bold) var(--sd-text-xs)/var(--sd-control-h-sm) var(--sd-font-mono);
   text-align: center;
 }
-.privacyStrip {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--sd-space-2);
-  width: 100%;
-}
-.privacyStrip > div {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-height: 72px;
-  padding: var(--sd-space-3);
-  border: 1px solid var(--sd-border);
-  border-radius: var(--sd-radius-sm);
-  background: var(--sd-surface);
-  font-size: var(--sd-text-xs);
-  line-height: 1.4;
-  color: var(--sd-ink-secondary);
-  font-weight: 500;
-}
-.privacyLabel {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--sd-accent-dark);
-}
 @media (max-width: 1100px) {
-  .howGrid,
-  .privacyStrip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .howGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 640px) {
-  .howGrid,
-  .privacyStrip { grid-template-columns: 1fr; }
+  .howGrid { grid-template-columns: 1fr; }
   .dropEmpty { flex-wrap: wrap; }
   .dropBrowse { width: 100%; }
 }

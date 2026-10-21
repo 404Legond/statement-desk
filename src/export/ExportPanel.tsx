@@ -22,8 +22,8 @@ const MENU: {
 }[] = [
   { format: "csv", label: "CSV", detail: "Flat ledger · date, description, amount, type, category" },
   { format: "xlsx", label: "XLSX", detail: "Excel workbook · single Ledger sheet" },
-  { format: "pdf", label: "PDF summary", detail: "Totals and line items · rendered on this device" },
-  { format: "json", label: "JSON backup", detail: "Full dump for restore or the local CLI" },
+  { format: "pdf", label: "PDF summary", detail: "Totals and line items" },
+  { format: "json", label: "JSON backup", detail: "Full ledger dump for restore" },
   {
     format: "qb-csv",
     label: "QuickBooks CSV",
@@ -111,9 +111,7 @@ export function ExportPanel() {
         }
         const { blob, filename } = buildExport(format, slice);
         downloadBlob(blob, filename);
-        setMessage(
-          `Downloaded ${filename} · ${slice.length} of ${txns.length} rows · scope: ${scopeLabel(scope)} · this device only`,
-        );
+        setMessage(`Downloaded ${filename} · ${slice.length} of ${txns.length} rows · ${scopeLabel(scope)}`);
       } catch (err) {
         setMessage(err instanceof Error ? err.message : "Export failed.");
       } finally {
@@ -131,9 +129,7 @@ export function ExportPanel() {
       const cats = await loadCategories();
       const { blob, filename, statement } = buildTaxStatementExport(txns, taxYear, cats);
       downloadBlob(blob, filename);
-      setMessage(
-        `Downloaded ${filename} · tax year ${taxYear} · ${statement.rowCount} ledger rows · Statement + Monthly + Detail sheets`,
-      );
+      setMessage(`Downloaded ${filename} · tax year ${taxYear} · ${statement.rowCount} rows · Statement, Monthly, Detail`);
     } catch (err) {
       setMessage(err instanceof Error ? err.message : "Tax statement export failed.");
     } finally {
@@ -144,15 +140,10 @@ export function ExportPanel() {
   return (
     <div className={styles.page}>
       <section className={styles.main}>
-        <div className={styles.banner} role="note">
-          <span className={styles.bannerDot} aria-hidden />
-          Downloads stay on this device. Nothing is uploaded.
-        </div>
-
         <section className={styles.taxCard} aria-labelledby="tax-statement-title">
           <div className={styles.cardHead}>
             <span id="tax-statement-title">Income &amp; expenditure statement</span>
-            <span className={styles.muted}>Editable Excel · annual + monthly</span>
+            <span className={styles.muted}>Excel · annual + monthly</span>
           </div>
           <div className={styles.taxToolbar}>
             <label className={styles.taxYear}>
@@ -264,13 +255,14 @@ export function ExportPanel() {
             </div>
           )}
 
-          <p className={styles.taxHint}>
-            Vendor rules map stores like Home Depot → Supplies and materials, Boost Mobile → Phone and internet.
-            Apply rules from Categories, then download. Workbook includes Statement, Monthly, and Detail sheets.
-            {taxStatement.uncategorizedSpendCount > 0
-              ? ` ${taxStatement.uncategorizedSpendCount} spend row${taxStatement.uncategorizedSpendCount === 1 ? "" : "s"} still uncategorized.`
-              : null}
-          </p>
+          {taxStatement.uncategorizedSpendCount > 0 ? (
+            <p className={styles.taxHint}>
+              {taxStatement.uncategorizedSpendCount} uncategorized spend row
+              {taxStatement.uncategorizedSpendCount === 1 ? "" : "s"} — apply rules in Categories or set them in the ledger.
+            </p>
+          ) : (
+            <p className={styles.taxHint}>Workbook sheets: Statement · Monthly · Detail</p>
+          )}
         </section>
 
         <div className={styles.scopeBar} role="group" aria-label="Export scope">
@@ -360,29 +352,30 @@ export function ExportPanel() {
       </section>
 
       <aside className={styles.side}>
-        <p className={styles.h}>Tax statement</p>
+        <p className={styles.h}>This year</p>
+        <dl className={styles.sideStats}>
+          <div>
+            <dt>Income</dt>
+            <dd className={styles.mono}>{formatTaxMoney(taxStatement.incomeCents)}</dd>
+          </div>
+          <div>
+            <dt>Expenses</dt>
+            <dd className={styles.mono}>{formatTaxMoney(taxStatement.totalExpenseCents)}</dd>
+          </div>
+          <div>
+            <dt>Net</dt>
+            <dd className={styles.mono}>{formatTaxMoney(taxStatement.netCents)}</dd>
+          </div>
+          <div>
+            <dt>Rows</dt>
+            <dd className={styles.mono}>{taxStatement.rowCount}</dd>
+          </div>
+        </dl>
+        <p className={styles.h}>Ledger formats</p>
         <ul className={styles.facts}>
-          <li>Annual I&amp;E lines for the selected tax year</li>
-          <li>Monthly sheet breaks each line across Jan–Dec</li>
-          <li>Detail sheet lists every ledger row with its statement line</li>
+          <li>CSV · XLSX · PDF · JSON · QuickBooks CSV</li>
+          <li>Use scope chips and dates below</li>
         </ul>
-        <p className={styles.h}>Before you download</p>
-        <ul className={styles.facts}>
-          <li>Pick a scope so you know exactly which rows leave the ledger view</li>
-          <li>Confirm format + count in the dialog</li>
-          <li>File is built in this browser — no upload</li>
-        </ul>
-        <p className={styles.h}>Privacy</p>
-        <ul className={styles.facts}>
-          <li>Generated on this device</li>
-          <li>No network for statement data</li>
-          <li>CLI reads a JSON backup only</li>
-        </ul>
-        <p className={styles.h}>CLI</p>
-        <pre className={styles.cli}>{`statement-desk export \\
-  --format csv \\
-  --in ./backup.json \\
-  --out ./ledger.csv`}</pre>
       </aside>
 
       {pending ? (
@@ -408,8 +401,7 @@ export function ExportPanel() {
               </strong>{" "}
               with{" "}
               <strong className={styles.mono}>{scoped.length}</strong> row
-              {scoped.length === 1 ? "" : "s"} ({scopeLabel(scope)}). The file stays on this
-              computer.
+              {scoped.length === 1 ? "" : "s"} ({scopeLabel(scope)}).
             </p>
             <dl className={styles.summary}>
               <dt>Dates</dt>

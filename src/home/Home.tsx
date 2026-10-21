@@ -175,7 +175,7 @@ export function Home({ transactions, onNavigate, onAdd }: Props) {
       <div className={`${styles.home} ${styles.homeEmpty}`}>
         <header className={styles.hero}>
           <h1 className={styles.greeting}>{greetingFor()}{fname ? `, ${fname}` : ""}!</h1>
-          <p className={styles.subtitle}>Your private workspace — everything stays on this device.</p>
+          <p className={styles.subtitle}>Import a statement or add income and expenses to get started.</p>
         </header>
 
         <div className={styles.carousel} role="navigation" aria-label="Shortcuts">
@@ -193,7 +193,6 @@ export function Home({ transactions, onNavigate, onAdd }: Props) {
             <h2 id="onboard-title" className={styles.onboardTitle}>Bring in your first statement</h2>
             <p className={styles.onboardText}>
               Import a bank or card statement and we’ll sort every line into income and expenditures.
-              Processing runs on this device — nothing is uploaded.
             </p>
             <div className={styles.onboardActions}>
               <button type="button" className={styles.btnPrimary} onClick={() => onNavigate("import")}>Import statement</button>
@@ -228,33 +227,23 @@ export function Home({ transactions, onNavigate, onAdd }: Props) {
           ))}
         </div>
 
-        <div className={styles.emptyLower}>
-          <section className={styles.privacyBand} aria-labelledby="privacy-title">
-            <h2 id="privacy-title" className={styles.bandTitle}>Private by design</h2>
-            <ul className={styles.privacyList}>
-              <li>Statements never leave this browser — no login, no cloud sync, no analytics.</li>
-              <li>Text recognition, when ready, will run on-device from bundled assets only.</li>
-              <li>You can erase everything from this device at any time.</li>
-            </ul>
-          </section>
-          <section className={styles.quickBand} aria-label="Quick actions">
-            <h2 className={styles.bandTitle}>Quick actions</h2>
-            <div className={styles.quickGrid}>
-              {[
-                { label: "Import statement", hint: "PDF or image", id: "import" as const, icon: "import" },
-                { label: "Open ledger", hint: "Income & spend", id: "ledger" as const, icon: "ledger" },
-                { label: "Categories", hint: "Rules & labels", id: "categories" as const, icon: "categories" },
-                { label: "Export", hint: "When you have data", id: "export" as const, icon: "export" },
-              ].map((a) => (
-                <button key={a.label} type="button" className={styles.quickTile} onClick={() => onNavigate(a.id)}>
-                  <span className={styles.quickIcon} aria-hidden><TileIcon kind={a.icon} /></span>
-                  <span className={styles.quickLabel}>{a.label}</span>
-                  <span className={styles.quickHint}>{a.hint}</span>
-                </button>
-              ))}
-            </div>
-          </section>
-        </div>
+        <section className={styles.quickBand} aria-label="Quick actions">
+          <h2 className={styles.bandTitle}>Quick actions</h2>
+          <div className={styles.quickGrid}>
+            {[
+              { label: "Import statement", hint: "PDF or image", id: "import" as const, icon: "import" },
+              { label: "Open ledger", hint: "Income & spend", id: "ledger" as const, icon: "ledger" },
+              { label: "Categories", hint: "Rules & labels", id: "categories" as const, icon: "categories" },
+              { label: "Export", hint: "Tax statement & files", id: "export" as const, icon: "export" },
+            ].map((a) => (
+              <button key={a.label} type="button" className={styles.quickTile} onClick={() => onNavigate(a.id)}>
+                <span className={styles.quickIcon} aria-hidden><TileIcon kind={a.icon} /></span>
+                <span className={styles.quickLabel}>{a.label}</span>
+                <span className={styles.quickHint}>{a.hint}</span>
+              </button>
+            ))}
+          </div>
+        </section>
 
         <section className={`${styles.widget} ${styles.recentEmpty}`} aria-labelledby="recent-empty-title">
           <div className={styles.widgetHead}>
@@ -347,7 +336,7 @@ export function Home({ transactions, onNavigate, onAdd }: Props) {
             </span>
             <h3 className={styles.feedHeading}>Import a statement</h3>
             <p className={styles.feedText}>
-              Drop a PDF or image. Extraction runs on this device — nothing is uploaded.
+              Drop a PDF or image, review the extracted lines, then confirm to the ledger.
             </p>
             <button type="button" className={styles.feedLink} onClick={() => onNavigate("import")}>
               Import statement

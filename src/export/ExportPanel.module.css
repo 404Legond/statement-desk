@@ -21,28 +21,6 @@
   min-height: 0;
 }
 
-.banner {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 40px;
-  padding: 0 14px;
-  background: var(--sd-surface);
-  border: 1px solid var(--sd-border);
-  border-radius: var(--sd-radius);
-  box-shadow: var(--sd-shadow-card);
-  font-size: 13px;
-  color: var(--sd-ink-secondary);
-}
-
-.bannerDot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--sd-accent);
-  flex-shrink: 0;
-}
-
 .taxCard {
   flex: 0 0 auto;
   display: flex;
@@ -122,11 +100,37 @@
 }
 .taxHint {
   margin: 0;
-  padding: 12px 16px 14px;
+  padding: 10px 16px 12px;
   font-size: 12px;
-  line-height: 1.45;
+  line-height: 1.4;
   color: var(--sd-ink-muted);
   border-top: 1px solid #eef0f3;
+}
+.sideStats {
+  margin: 0 0 8px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 12px;
+}
+.sideStats div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.sideStats dt {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--sd-ink-muted);
+}
+.sideStats dd {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--sd-ink);
+  line-height: 1.2;
 }
 .taxMonthlyWrap {
   overflow: auto;

@@ -189,14 +189,14 @@ export function ImportPanel() {
         setProcessState("idle");
         setActiveStep(0);
         setStatusMsg(
-          "File stored in this browser only. Click Process statement to extract text on this device.",
+          "File ready. Click Process statement to extract lines.",
         );
       } catch (e) {
         setFile(null);
         setStatementId(null);
         setProcessState("error");
         setStatusMsg(
-          e instanceof Error ? e.message : "Could not store that file on this device.",
+          e instanceof Error ? e.message : "Could not open that file.",
         );
         setActiveStep(-1);
       } finally {
@@ -243,7 +243,7 @@ export function ImportPanel() {
         setActiveStep(2);
         setProcessState("ocr-pending");
         setStatusMsg(
-          "Image OCR isn’t hooked up yet. PDF text extract runs entirely on this device — drop a text PDF, or keep this file for later.",
+          "Image OCR isn’t ready yet. Drop a text PDF for best results, or keep this file for later.",
         );
         return;
       }
@@ -271,7 +271,7 @@ export function ImportPanel() {
       } else {
         setProcessState("ocr-pending");
         setStatusMsg(
-          "PDF text was read on this device, but no date+amount lines were detected. Nothing was invented.",
+          "PDF text was read, but no date+amount lines were detected.",
         );
       }
     } catch (e) {
@@ -308,7 +308,7 @@ export function ImportPanel() {
       setConfirmedCount(rows.length);
       setProcessState("confirmed");
       setStatusMsg(
-        `Added ${rows.length} row${rows.length === 1 ? "" : "s"} to the ledger on this device. All marked Needs review — categories stay empty until you or rules set them.`,
+        `Added ${rows.length} row${rows.length === 1 ? "" : "s"} to the ledger. Marked Needs review until categories are set.`,
       );
     } catch (e) {
       setProcessState("error");
@@ -319,8 +319,8 @@ export function ImportPanel() {
   };
 
   const dropMeta = file
-    ? `${formatBytes(file.size)} · ${mimeLabel(file)} · stored on this device`
-    : "or click to choose · PDF, JPG, PNG · up to 50 MB · never uploaded";
+    ? `${formatBytes(file.size)} · ${mimeLabel(file)}`
+    : "or click to choose · PDF, JPG, PNG · up to 50 MB";
 
   // Esc closes confirm; with a file and no rows yet, Enter runs Process.
   const onPageKey = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -391,7 +391,7 @@ export function ImportPanel() {
                   {file.name}
                 </p>
                 <p className={styles.dropSub}>
-                  {formatBytes(file.size)} · {keep ? "Stored on this device" : "Held in memory only"}
+                  {formatBytes(file.size)} · {keep ? "Original kept" : "Original discarded after confirm"}
                 </p>
               </div>
               <span className={styles.fileReady}>
@@ -446,7 +446,6 @@ export function ImportPanel() {
                   <span>PDF</span>
                   <span>JPG</span>
                   <span>PNG</span>
-                  <span>Local only</span>
                 </div>
               </div>
               <button
@@ -494,12 +493,12 @@ export function ImportPanel() {
                       ? "Text read — no rows yet"
                       : "Not ready yet"
                     : processState === "extracting"
-                      ? "Extracting on this device"
+                      ? "Extracting"
                       : "Status"}
             </strong>
             <span>{statusMsg}</span>
             {extractMeta && (
-              <span className={styles.statusHint}>{extractMeta} · pdf.js · this device only · nothing uploaded</span>
+              <span className={styles.statusHint}>{extractMeta}</span>
             )}
           </div>
         )}
@@ -661,25 +660,25 @@ export function ImportPanel() {
                     <div>
                       <p className={styles.emptyExtractTitle}>How import works</p>
                       <p className={styles.emptyExtractText}>
-                        Private on this device — Select → Extract → Review → Confirm. Nothing leaves this computer.
+                        Select → Extract → Review → Confirm. Kept rows land in the ledger as Needs review.
                       </p>
                     </div>
                     <ul className={styles.needList} aria-label="What you need">
                       <li>Text PDF preferred</li>
                       <li>Up to 50 MB</li>
-                      <li>No account</li>
+                      <li>JPG / PNG ok</li>
                     </ul>
                   </div>
                   <div className={styles.howGrid}>
                     <div className={styles.howCard}>
                       <span className={styles.howNum}>1</span>
                       <strong>Select</strong>
-                      <p>Drop or choose a PDF, JPG, or PNG. Stored in this browser only.</p>
+                      <p>Drop or choose a PDF, JPG, or PNG statement.</p>
                     </div>
                     <div className={styles.howCard}>
                       <span className={styles.howNum}>2</span>
                       <strong>Extract</strong>
-                      <p>pdf.js reads text on this device. No upload, no cloud OCR.</p>
+                      <p>Pull date, description, and amount lines from the file.</p>
                     </div>
                     <div className={styles.howCard}>
                       <span className={styles.howNum}>3</span>
@@ -692,24 +691,6 @@ export function ImportPanel() {
                       <p>Only kept rows reach the ledger as Needs review.</p>
                     </div>
                   </div>
-                  <div className={styles.privacyStrip} role="note">
-                    <div>
-                      <span className={styles.privacyLabel}>What</span>
-                      <span>Statement bytes + text pdf.js reads locally</span>
-                    </div>
-                    <div>
-                      <span className={styles.privacyLabel}>Where</span>
-                      <span>This browser’s IndexedDB on your computer</span>
-                    </div>
-                    <div>
-                      <span className={styles.privacyLabel}>Leaves device</span>
-                      <span>Never — no upload, no analytics</span>
-                    </div>
-                    <div>
-                      <span className={styles.privacyLabel}>After confirm</span>
-                      <span>Kept rows land in the ledger as Needs review</span>
-                    </div>
-                  </div>
                 </>
               ) : (
                 <>
@@ -717,11 +698,11 @@ export function ImportPanel() {
                   <p className={styles.emptyExtractText}>
                     {processState === "ocr-pending"
                       ? extractMeta
-                        ? `Read ${extractMeta} locally — no date+amount lines matched. Nothing was invented.`
-                        : "Image OCR isn’t ready yet. PDF text extract runs on this device when you Process a PDF."
+                        ? `Read ${extractMeta} — no date+amount lines matched.`
+                        : "Image OCR isn’t ready yet. Process a text PDF for best results."
                       : processState === "extracting"
-                        ? "Extracting text on this device…"
-                        : "Process the statement when you’re ready. Extraction stays on this device for review."}
+                        ? "Extracting lines…"
+                        : "Process the statement when you’re ready, then review before confirming."}
                   </p>
                   <ul className={styles.emptyChecklist}>
                     <li>Process a text PDF for best results</li>
@@ -760,19 +741,12 @@ export function ImportPanel() {
           })}
         </ol>
 
-        <h2 className={styles.h}>Privacy</h2>
+        <h2 className={styles.h}>Tips</h2>
         <ul className={styles.facts}>
+          <li>Text PDFs extract more cleanly than scans</li>
+          <li>Duplicates stay unchecked by default</li>
           <li>
-            <strong>What:</strong> your statement file and any text pdf.js reads from it.
-          </li>
-          <li>
-            <strong>Where:</strong> this browser’s IndexedDB on your computer only.
-          </li>
-          <li>
-            <strong>Leaves device:</strong> never — no upload, no cloud OCR, no analytics.
-          </li>
-          <li>
-            Uncertain rows stay <span className={styles.pill}>Needs review</span> after confirm.
+            Confirmed rows land as <span className={styles.pill}>Needs review</span>
           </li>
         </ul>
 
@@ -782,7 +756,7 @@ export function ImportPanel() {
             checked={keep}
             onChange={(e) => void onKeepChange(e.target.checked)}
           />
-          Keep original statement file on this computer
+          Keep original statement file
         </label>
 
         <button
@@ -812,8 +786,7 @@ export function ImportPanel() {
             : `Confirm ${keptCount || ""} to ledger`.replace(/\s+/g, " ").trim()}
         </button>
         <p className={styles.kbd}>
-          <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>Enter</kbd> processes, then confirms · <kbd>Esc</kbd> cancels.
-          Invalid dates or amounts revert on blur.
+          <kbd>⌘</kbd>/<kbd>Ctrl</kbd>+<kbd>Enter</kbd> · <kbd>Esc</kbd>
         </p>
       </aside>
 
@@ -838,7 +811,7 @@ export function ImportPanel() {
             </h2>
             <p className={styles.confirmBody}>
               Add <strong className={styles.mono}>{keptCount}</strong> kept row
-              {keptCount === 1 ? "" : "s"} to the ledger on this device
+              {keptCount === 1 ? "" : "s"} to the ledger
               {dupCount ? (
                 <>
                   {" "}
@@ -846,7 +819,7 @@ export function ImportPanel() {
                   {dupCount === 1 ? "" : "s"} stay unchecked)
                 </>
               ) : null}
-              . Rows land as Needs review with empty category. Nothing is uploaded.
+              . Rows land as Needs review with empty category.
             </p>
             <div className={styles.confirmActions}>
               <button
