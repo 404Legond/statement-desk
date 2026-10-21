@@ -22,28 +22,28 @@ const TOP_NAV: { id: NavId | "create"; label: string; icon: "plus" | "home" }[] 
   { id: "home", label: "Home", icon: "home" },
 ];
 
-const PINNED: { id: NavId; label: string; tone: "green" | "teal" | "navy" | "blue" }[] = [
-  { id: "ledger", label: "Ledger", tone: "green" },
-  { id: "import", label: "Import", tone: "teal" },
-  { id: "categories", label: "Categories", tone: "navy" },
-  { id: "export", label: "Export", tone: "blue" },
+const PINNED: { id: NavId; label: string; icon: string }[] = [
+  { id: "ledger", label: "Ledger", icon: "ledger" },
+  { id: "import", label: "Import", icon: "import" },
+  { id: "categories", label: "Categories", icon: "categories" },
+  { id: "export", label: "Export", icon: "export" },
 ];
 
 function Icon({ name }: { name: string }) {
-  const common = { width: 22, height: 22, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.7, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
+  const common = { width: 24, height: 24, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.9, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
   switch (name) {
     case "plus":
       return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>;
     case "home":
-      return <svg {...common}><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></svg>;
+      return <svg {...common}><path d="M4 10.5 12 4l8 6.5" /><path d="M6.5 9.5V20h11V9.5" /><path d="M10 20v-5h4v5" /></svg>;
     case "feed":
       return <svg {...common}><path d="M5 19a2 2 0 0 1 2-2 12 12 0 0 1 12-12" /><path d="M5 13a8 8 0 0 1 8-8" /><circle cx="6" cy="18" r="1.5" fill="currentColor" stroke="none" /></svg>;
     case "ledger":
-      return <svg {...common}><path d="M4 6h16M4 12h16M4 18h10" /><path d="M16 16l2 2 4-4" /></svg>;
+      return <svg {...common}><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M8 8h8M8 12h8M8 16h5" /></svg>;
     case "import":
       return <svg {...common}><path d="M12 3v12M8 11l4 4 4-4" /><path d="M4 19h16" /></svg>;
     case "categories":
-      return <svg {...common}><path d="M4 6h16M4 12h10M4 18h14" /></svg>;
+      return <svg {...common}><rect x="3" y="3" width="8" height="8" rx="1.5" /><rect x="13" y="3" width="8" height="8" rx="1.5" /><rect x="3" y="13" width="8" height="8" rx="1.5" /><rect x="13" y="13" width="8" height="8" rx="1.5" /></svg>;
     case "export":
       return <svg {...common}><path d="M12 21V9M8 13l4-4 4 4" /><path d="M4 5h16" /></svg>;
     case "search":
@@ -248,8 +248,7 @@ export function AppShell({
           })}
         </nav>
 
-        <p className={styles.pinnedLabel}>Apps</p>
-        <nav className={styles.navPinned}>
+        <nav className={styles.navPinned} aria-label="Workspace">
           {PINNED.map((item) => (
             <button
               key={item.id}
@@ -259,8 +258,8 @@ export function AppShell({
               onClick={() => onNavigate(item.id)}
               title={item.label}
             >
-              <span className={`${styles.pinDot} ${styles[`tone_${item.tone}`]}`} aria-hidden>
-                <Icon name={item.id} />
+              <span className={styles.navIcon} aria-hidden>
+                <Icon name={item.icon} />
               </span>
               <span className={styles.navLabel}>{item.label}</span>
               {item.id === "ledger" && reviewCount > 0 ? (

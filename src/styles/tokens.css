@@ -68,7 +68,7 @@
   --sd-tracking-tight: -0.03em;
 
   /* Layout — 8pt grid only */
-  --sd-sidebar-w: 208px;
+  --sd-sidebar-w: 232px;
   --sd-topbar-h: 56px;
   --sd-content-max: 1440px;
   --sd-content-pad: clamp(24px, 2.8vw, 40px);
