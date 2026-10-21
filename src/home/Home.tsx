@@ -10,6 +10,7 @@ type Props = {
   transactions: Transaction[];
   onNavigate: (id: NavId) => void;
   onAdd: (type: TransactionType) => void;
+  lastSavedAt?: string | null;
 };
 
 type AccountRow = { name: string; balance: number; reviewed: boolean };
@@ -94,10 +95,21 @@ function AccountGlyph() {
 
 const ACCT_TONES = ["green", "blue", "navy", "teal", "amber"] as const;
 
-export function Home({ transactions, onNavigate, onAdd }: Props) {
+export function Home({ transactions, onNavigate, onAdd, lastSavedAt = null }: Props) {
   const fname = firstName(useProfile().displayName);
   const real = useMemo(() => transactions.filter(isRealTransaction), [transactions]);
   const isEmpty = !hasRealTransactions(transactions);
+  const savedLabel = useMemo(() => {
+    if (!lastSavedAt) return null;
+    try {
+      return new Date(lastSavedAt).toLocaleString(undefined, {
+        dateStyle: "medium",
+        timeStyle: "short",
+      });
+    } catch {
+      return null;
+    }
+  }, [lastSavedAt]);
 
   const stats = useMemo(() => {
     const income = real.filter((t) => t.type === "income").reduce((s, t) => s + t.amount, 0);
@@ -286,6 +298,23 @@ export function Home({ transactions, onNavigate, onAdd }: Props) {
     <div className={styles.home}>
       <header className={styles.hero}>
         <h1 className={styles.greeting}>{greetingFor()}{fname ? `, ${fname}` : ""}!</h1>
+        <p className={styles.subtitle}>
+          Your ledger is saved in this browser
+          {savedLabel ? ` · last saved ${savedLabel}` : ""}. Pick up where you left off.
+        </p>
+        <div className={styles.onboardActions} style={{ marginTop: 12 }}>
+          <button type="button" className={styles.btnPrimary} onClick={() => onNavigate("ledger")}>
+            Continue in Ledger
+          </button>
+          <button type="button" className={styles.btnGhost} onClick={() => onNavigate("import")}>
+            Import more
+          </button>
+          {stats.reviewCount > 0 ? (
+            <button type="button" className={styles.btnGhost} onClick={() => onNavigate("ledger")}>
+              {stats.reviewCount} to review
+            </button>
+          ) : null}
+        </div>
       </header>
 
       {/* Primary hubs: enlarged icon tiles (QBO carousel rhythm) */}

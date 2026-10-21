@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import {
   listTransactions,
   putStatement,
@@ -7,6 +7,7 @@ import {
   upsertTransactions,
   type StoredStatement,
 } from "../storage/db";
+import { clearImportDraft, loadImportDraft, saveImportDraft } from "../storage/importDraft";
 import type { Transaction } from "../types";
 import { isValidDate, parseAmount } from "../spreadsheet/engine";
 import { SendByPhoneModal } from "../phone/SendByPhoneModal";
@@ -74,9 +75,10 @@ function isPdfFile(file: File): boolean {
 }
 
 /** Full-width import workspace. Files stay local; nothing leaves the device. */
-export function ImportPanel() {
+export function ImportPanel({ onConfirmed }: { onConfirmed?: () => void } = {}) {
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
+  const [draftName, setDraftName] = useState<string | null>(null);
   const [statementId, setStatementId] = useState<string | null>(null);
   const [keep, setKeep] = useState(true);
   const [dragOver, setDragOver] = useState(false);
@@ -102,6 +104,45 @@ export function ImportPanel() {
   const [reviewFilter, setReviewFilter] = useState<"all" | "kept" | "duplicates">("all");
   const [pendingConfirm, setPendingConfirm] = useState(false);
   const [sendPhoneOpen, setSendPhoneOpen] = useState(false);
+
+  // Resume an unfinished Import review after refresh.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const draft = await loadImportDraft();
+      if (!draft || cancelled) return;
+      existingRef.current = await listTransactions();
+      const marked = markDuplicates(draft.candidates, existingRef.current);
+      setCandidates(marked);
+      setStatementId(draft.statementId);
+      setDraftName(draft.fileName);
+      setExtractMeta(draft.extractMeta);
+      setProcessState("ocr-pending");
+      setStatusMsg(
+        `Restored ${marked.length} review row${marked.length === 1 ? "" : "s"} from your last session — confirm when ready.`,
+      );
+      setActiveStep(2);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Autosave review rows whenever they change (ledger confirm clears the draft).
+  useEffect(() => {
+    if (processState === "confirmed") return;
+    if (!candidates.length) return;
+    const name = file?.name || draftName || "statement";
+    const t = window.setTimeout(() => {
+      void saveImportDraft({
+        fileName: name,
+        statementId,
+        candidates,
+        extractMeta,
+      });
+    }, 400);
+    return () => window.clearTimeout(t);
+  }, [candidates, statementId, extractMeta, file, draftName, processState]);
 
   const keptCount = useMemo(() => candidates.filter((c) => c.keep).length, [candidates]);
   const dupCount = useMemo(() => candidates.filter((c) => c.duplicate).length, [candidates]);
@@ -147,6 +188,8 @@ export function ImportPanel() {
     setConfirmedCount(0);
     setReviewFilter("all");
     setPendingConfirm(false);
+    setDraftName(null);
+    void clearImportDraft();
   };
 
   const takeFile = useCallback(
@@ -311,6 +354,7 @@ export function ImportPanel() {
         };
       });
       await upsertTransactions(rows);
+      await clearImportDraft();
       if (!keep && statementId) {
         // Privacy: drop the original file once rows are saved unless the user chose to keep it.
         await deleteStatement(statementId).catch(() => {});
@@ -320,9 +364,10 @@ export function ImportPanel() {
       const auto = rows.filter((r) => r.category).length;
       setStatusMsg(
         auto
-          ? `Added ${rows.length} row${rows.length === 1 ? "" : "s"} — ${auto} auto-categorized (Fees / Supply / Sub / Gen Exp…). Review anything that looks off.`
-          : `Added ${rows.length} row${rows.length === 1 ? "" : "s"} to the ledger. Marked Needs review until categories are set.`,
+          ? `Saved ${rows.length} row${rows.length === 1 ? "" : "s"} to your ledger — ${auto} auto-categorized. Opening Ledger…`
+          : `Saved ${rows.length} row${rows.length === 1 ? "" : "s"} to your ledger. Opening Ledger…`,
       );
+      onConfirmed?.();
     } catch (e) {
       setProcessState("error");
       setStatusMsg(e instanceof Error ? e.message : "Could not save rows to the ledger.");

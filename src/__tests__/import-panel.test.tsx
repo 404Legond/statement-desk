@@ -11,6 +11,12 @@ vi.mock("../storage/db", () => ({
   listTransactions: vi.fn(async () => []),
 }));
 
+vi.mock("../storage/importDraft", () => ({
+  loadImportDraft: vi.fn(async () => null),
+  saveImportDraft: vi.fn(async () => undefined),
+  clearImportDraft: vi.fn(async () => undefined),
+}));
+
 vi.mock("../import/extractPdfText", () => ({
   extractPdfText: vi.fn(async () => ({ pageCount: 1, fullText: "" })),
   candidatesFromText: vi.fn(() => []),

@@ -3,6 +3,8 @@ import { createPortal } from "react-dom";
 import { BrandMark } from "../brand/BrandMark";
 import { initials, useProfile } from "../profile/profile";
 import { ProfileSheet } from "../profile/ProfileSheet";
+import { SaveIndicator } from "../storage/SaveIndicator";
+import type { SaveStatus } from "../storage/autosave";
 import styles from "./AppShell.module.css";
 
 type NavId = "home" | "ledger" | "import" | "categories" | "export";
@@ -16,6 +18,9 @@ type Props = {
   searchQuery?: string;
   onSearchChange?: (q: string) => void;
   onAdd?: (type: "income" | "expenditure") => void;
+  saveStatus?: SaveStatus;
+  lastSavedAt?: string | null;
+  onSaveRetry?: () => void;
 };
 
 const TOP_NAV: { id: NavId | "create"; label: string; icon: "plus" | "home" }[] = [
@@ -65,6 +70,7 @@ function Icon({ name }: { name: string }) {
 export function AppShell({
   active, onNavigate, reviewCount = 0,
   children, onImportClick, searchQuery = "", onSearchChange, onAdd,
+  saveStatus = "idle", lastSavedAt = null, onSaveRetry,
 }: Props) {
   const [createOpen, setCreateOpen] = useState(false);
   const createRef = useRef<HTMLDivElement>(null);
@@ -165,6 +171,7 @@ export function AppShell({
         </label>
 
         <div className={styles.topbarRight}>
+          <SaveIndicator status={saveStatus} lastSavedAt={lastSavedAt} onRetry={onSaveRetry} />
           <button type="button" className={styles.avatar} onClick={() => setProfileOpen(true)}
             aria-label={profile.displayName ? `Profile: ${profile.displayName}` : "Open profile"}
             title={profile.displayName || "Profile"}>
