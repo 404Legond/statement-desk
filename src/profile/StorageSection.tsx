@@ -16,7 +16,7 @@ const stamp = () => new Date().toISOString().slice(0, 10);
 const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "Never");
 
 /** Backup & restore — everything runs locally; files only go where the user saves them. */
-export function StorageSection() {
+export function StorageSection({ compact = false }: { compact?: boolean }) {
   const [lastBackup, setLastBackup] = useState<string | null>(() => localStorage.getItem(LAST_BACKUP_KEY));
   const [encrypt, setEncrypt] = useState(true);
   const [pass, setPass] = useState("");
@@ -90,16 +90,17 @@ export function StorageSection() {
   }
 
   return (
-    <section className={styles.section} aria-labelledby="sd-settings-storage">
-      <div className={styles.sectionHead}>
-        <h3 id="sd-settings-storage" className={styles.sectionTitle}>Backup &amp; restore</h3>
-        <p className={styles.helper}>
-          Changes save automatically to this browser. Browsers can clear site data, so keep a backup file somewhere safe.
-        </p>
-      </div>
+    <section className={styles.section} aria-labelledby={compact ? undefined : "sd-settings-storage"}>
+      {!compact && (
+        <div className={styles.sectionHead}>
+          <h3 id="sd-settings-storage" className={styles.sectionTitle}>Backup &amp; restore</h3>
+          <p className={styles.helper}>
+            Changes save automatically to this browser. Keep a backup file somewhere safe.
+          </p>
+        </div>
+      )}
 
       <dl className={styles.kv}>
-        <dt>Storage</dt><dd>IndexedDB, this browser only</dd>
         <dt>Last backup</dt><dd className={lastBackup ? "" : styles.kvWarn}>{fmt(lastBackup)}</dd>
       </dl>
 

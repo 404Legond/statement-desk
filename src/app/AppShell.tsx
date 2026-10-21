@@ -83,6 +83,7 @@ export function AppShell({
     return () => document.removeEventListener("keydown", k);
   }, []);
   const avatarText = initials(profile.displayName);
+  const avatarPhoto = profile.avatarDataUrl;
   useLayoutEffect(() => {
     if (!createOpen) return;
     const place = () => {
@@ -174,9 +175,15 @@ export function AppShell({
 
         <div className={styles.topbarRight}>
           <button type="button" className={styles.avatar} onClick={() => setProfileOpen(true)}
-            aria-label={profile.displayName ? `Profile: ${profile.displayName}` : "Open settings"}
-            title={profile.displayName || "Settings"}>
-            {avatarText || <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></svg>}
+            aria-label={profile.displayName ? `Profile: ${profile.displayName}` : "Open profile"}
+            title={profile.displayName || "Profile"}>
+            {avatarPhoto ? (
+              <img src={avatarPhoto} alt="" className={styles.avatarImg} />
+            ) : avatarText ? (
+              avatarText
+            ) : (
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></svg>
+            )}
           </button>
         </div>
       </header>
