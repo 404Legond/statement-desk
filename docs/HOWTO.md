@@ -14,9 +14,11 @@ Open the live link (or `npm run dev` locally). You’ll see Home — Import or a
 
 ## 3. Review (less work)
 - **Type:** Income vs Spend (Zelle *to you* → Income).
-- **Category:** auto-filled — Fees / Supply / Sub / Gen Exp / Deposit…
+- **Category:** auto-filled for tax — Supplies, Vehicle, Advertising, Insurance, Phone/Net, Other biz…
 - Click a category pill to cycle if it’s wrong.
 - Uncheck junk / duplicates, then **Confirm**.
+
+These match your Income & Expenditure statement lines (Supplies and materials, Vehicle / business mileage, Advertising, Insurance and licenses, Phone and internet, Other business expenses).
 
 ## 4. See it in the Ledger
 After confirm, Ledger opens with your rows. Edits autosave — watch **Saved**.

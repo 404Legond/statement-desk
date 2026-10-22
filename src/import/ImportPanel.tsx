@@ -917,7 +917,7 @@ export function ImportPanel({ onConfirmed }: { onConfirmed?: () => void } = {}) 
                   {dupCount === 1 ? "" : "s"} stay unchecked)
                 </>
               ) : null}
-              . Auto-fills Fees / Supply / Sub / Gen Exp when the wording is clear.
+              . Auto-fills Supplies, Vehicle, Advertising, Insurance, Phone/Net, Other for tax.
             </p>
             <div className={styles.confirmActions}>
               <button

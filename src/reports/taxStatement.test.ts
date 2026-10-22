@@ -110,8 +110,20 @@ describe("tax statement", () => {
       DEFAULT_VENDOR_RULES,
       DEFAULT_CATEGORIES,
     );
-    expect(home?.category).toBe("supply");
-    expect(resolveTaxLineId({ type: "expenditure", category: "supply" })).toBe("supplies-and-materials");
+    expect(home?.category).toBe("supplies-and-materials");
+    expect(resolveTaxLineId({ type: "expenditure", category: "supplies-and-materials" })).toBe(
+      "supplies-and-materials",
+    );
+    expect(resolveTaxLineId({ type: "expenditure", category: "vehicle-business-mileage" })).toBe(
+      "vehicle-business-mileage",
+    );
+    expect(resolveTaxLineId({ type: "expenditure", category: "advertising" })).toBe("advertising");
+    expect(resolveTaxLineId({ type: "expenditure", category: "insurance-and-licenses" })).toBe(
+      "insurance-and-licenses",
+    );
+    expect(resolveTaxLineId({ type: "expenditure", category: "phone-and-internet" })).toBe(
+      "phone-and-internet",
+    );
     expect(resolveTaxLineId({ type: "expenditure", category: "gen-exp" })).toBe("other-business-expenses");
     expect(resolveTaxLineId({ type: "expenditure", category: "sub" })).toBe("other-business-expenses");
     expect(resolveTaxLineId({ type: "expenditure", category: "fees" })).toBe("other-business-expenses");

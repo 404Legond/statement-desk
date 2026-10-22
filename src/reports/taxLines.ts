@@ -83,6 +83,7 @@ export const BUILTIN_TAX_LINES: TaxLineDef[] = [
       "phone-and-internet",
       "phone and internet (business portion)",
       "phone and internet",
+      "phone/net",
       "phone",
       "internet",
       "utilities",
