@@ -1,4 +1,9 @@
 import type { Transaction } from "../types";
+import {
+  BUILTIN_TAX_LINES,
+  expenseLineIds,
+  resolveTaxLineId,
+} from "../reports/taxLines";
 import { buildXlsxWorkbook } from "./xlsxZip";
 
 export type ExportFormat = "csv" | "xlsx" | "pdf" | "json" | "qb-csv";
@@ -78,26 +83,70 @@ export function toXlsx(txns: Transaction[]): Uint8Array {
   return buildXlsxWorkbook([{ name: "Ledger", rows }]);
 }
 
-/** Simple text PDF summary: totals + line items. */
-export function toPdfSummary(txns: Transaction[]): Uint8Array {
+/**
+ * Plain-text body for the PDF summary (exported for tests).
+ * Spend is broken out by tax I&E lines (Vehicle, Advertising, …) before any total.
+ */
+export function buildPdfSummaryLines(
+  txns: Transaction[],
+  exportedAt = new Date().toISOString().slice(0, 10),
+): string[] {
   const list = sorted(txns);
-  const income = list.filter((t) => t.type === "income").reduce((s, t) => s + t.amount, 0);
-  const spend = list.filter((t) => t.type === "expenditure").reduce((s, t) => s + t.amount, 0);
-  const lines = [
+  const incomeRows = list.filter((t) => t.type === "income");
+  const spendRows = list.filter((t) => t.type === "expenditure");
+  const income = incomeRows.reduce((s, t) => s + t.amount, 0);
+  const spend = spendRows.reduce((s, t) => s + t.amount, 0);
+
+  const byLine = new Map<string, number>();
+  for (const t of spendRows) {
+    const lineId = resolveTaxLineId(t);
+    byLine.set(lineId, (byLine.get(lineId) ?? 0) + t.amount);
+  }
+
+  const expenseIds = expenseLineIds(BUILTIN_TAX_LINES);
+  const lines: string[] = [
     "Statement Desk — Summary",
-    `Exported: ${new Date().toISOString().slice(0, 10)}`,
+    `Exported: ${exportedAt}`,
     `Income: ${income.toFixed(2)}`,
-    `Expenditures: ${spend.toFixed(2)}`,
+    "",
+    "Expenditures by category",
+  ];
+  for (const id of expenseIds) {
+    const label = BUILTIN_TAX_LINES.find((l) => l.id === id)?.label ?? id;
+    const amount = byLine.get(id) ?? 0;
+    lines.push(`  ${label}: ${amount.toFixed(2)}`);
+  }
+  // Any unexpected line ids (should be rare) after the guideline list.
+  for (const [id, amount] of byLine) {
+    if (expenseIds.includes(id)) continue;
+    const label = BUILTIN_TAX_LINES.find((l) => l.id === id)?.label ?? id;
+    lines.push(`  ${label}: ${amount.toFixed(2)}`);
+  }
+  lines.push(
+    `Expenditures total: ${spend.toFixed(2)}`,
     `Net: ${(income - spend).toFixed(2)}`,
     `Transactions: ${list.length}`,
     "",
-    ...list.slice(0, 80).map(
-      (t) =>
-        `${t.date}  ${t.type === "income" ? "+" : "-"}${t.amount.toFixed(2).padStart(10)}  ${t.description.slice(0, 48)}`,
-    ),
-  ];
-  if (list.length > 80) lines.push(`… and ${list.length - 80} more`);
+  );
+  // Leave room for the category block on a single PDF page (~48 lines).
+  const txnBudget = Math.max(0, 48 - lines.length - 1);
+  const shown = list.slice(0, txnBudget);
+  for (const t of shown) {
+    const cat = (t.category ?? "").trim() || "—";
+    const sign = t.type === "income" ? "+" : "-";
+    lines.push(
+      `${t.date}  ${sign}${t.amount.toFixed(2).padStart(10)}  [${cat.slice(0, 22)}]  ${t.description.slice(0, 36)}`,
+    );
+  }
+  if (list.length > shown.length) {
+    lines.push(`… and ${list.length - shown.length} more (use CSV/XLSX for full ledger)`);
+  }
+  return lines;
+}
 
+/** Text PDF summary: category line items, then totals, then transactions. */
+export function toPdfSummary(txns: Transaction[]): Uint8Array {
+  const lines = buildPdfSummaryLines(txns);
   const content = lines
     .map((line, i) => `BT /F1 10 Tf 40 ${750 - i * 14} Td (${pdfEscape(line)}) Tj ET`)
     .join("\n");

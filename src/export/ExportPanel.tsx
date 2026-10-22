@@ -32,15 +32,23 @@ const MENU: {
   detail: string;
   primary?: boolean;
 }[] = [
-  { format: "csv", label: "CSV", detail: "Flat ledger · date, description, amount, type, category" },
-  { format: "xlsx", label: "XLSX", detail: "Excel workbook · single Ledger sheet" },
-  { format: "pdf", label: "PDF summary", detail: "Totals and line items" },
+  {
+    format: "csv",
+    label: "CSV",
+    detail: "Flat ledger · date, description, amount, type, category",
+    primary: true,
+  },
+  { format: "xlsx", label: "XLSX", detail: "Excel workbook · single Ledger sheet · includes category" },
+  {
+    format: "pdf",
+    label: "PDF summary",
+    detail: "Spend by tax category (Vehicle, Advertising, …) then total",
+  },
   { format: "json", label: "JSON backup", detail: "Full ledger dump for restore" },
   {
     format: "qb-csv",
     label: "QuickBooks CSV",
-    detail: "Date, Description, signed amount · income +, spend −",
-    primary: true,
+    detail: "Date, Description, signed amount only · no category column",
   },
 ];
 
