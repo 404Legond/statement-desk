@@ -16,10 +16,14 @@ Phone or second laptop → Import (**From another device**), or move the whole w
 
 ```bash
 npm run phone-relay          # http://localhost:8787
-# optional public tunnel, then build the web app with:
-VITE_PHONE_RELAY=https://your-relay.example npm run build
+# public tunnel (must stay running — quick tunnels die and break Create link):
+npx cloudflared tunnel --url http://127.0.0.1:8787
+# rebuild the web app with that HTTPS URL, then:
+VITE_PHONE_RELAY=https://your-tunnel.trycloudflare.com npm run build
 npx flypod update ./dist
 ```
+
+If Create link shows a fetch/relay error, the tunnel is offline. Restart relay + tunnel, rebuild, and `flypod update` again (same site URL so IndexedDB is preserved).
 
 Dev shortcut without rebuilding: open the app with `?relay=https://your-relay.example`.
 

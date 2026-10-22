@@ -2,7 +2,7 @@
 
 Live app: **https://98b553f6c1ac49d8.flypod.page**
 
-Your ledger stays in **this browser** (IndexedDB). Look for the green **Saved** chip in the top bar.
+Your ledger stays in **this browser** (IndexedDB) on this same site address. Look for the green **Saved** chip in the top bar after edits. Refresh keeps your data — opening a *different* URL (or a brand-new host) starts an empty ledger.
 
 ## 1. Open the app
 Open the live link (or `npm run dev` locally). You’ll see Home — Import or add rows to get started.
@@ -38,3 +38,5 @@ Press **Update** (no surprise refresh). Your ledger stays saved.
 
 ## 8. Export
 Sidebar → **Export** for CSV / Excel / tax-style downloads.
+
+On **Income & expenditure**, pick the **tax year that matches your imports** (the dropdown shows how many ledger rows each year has). An empty year shows $0.00 and blocks Download Excel until you switch — that is not a blank bug, it means no rows for that year yet.

@@ -86,6 +86,25 @@ export default function App() {
     saveWorkspaceSession(nav, searchQuery);
   }, [nav, searchQuery]);
 
+  // Flush pending ledger writes before the tab goes away so a hard refresh
+  // doesn’t drop the last edits sitting in the autosave debounce queue.
+  useEffect(() => {
+    const flush = () => {
+      void autosaveRef.current.flush();
+    };
+    const onVis = () => {
+      if (document.visibilityState === "hidden") flush();
+    };
+    window.addEventListener("pagehide", flush);
+    window.addEventListener("beforeunload", flush);
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      window.removeEventListener("beforeunload", flush);
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, []);
+
   const refreshLedger = useCallback(async () => {
     const rows = await listTransactions();
     setTransactions(rows);

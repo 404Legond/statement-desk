@@ -29,7 +29,8 @@ function resolveInterval(override?: number): number {
   } catch {
     /* ignore */
   }
-  return 3 * 60 * 1000;
+  // Default 60s so a fresh deploy surfaces quickly on an already-open tab.
+  return 60 * 1000;
 }
 
 export function UpdatePrompt({ nav, searchQuery, flush, intervalMs }: Props) {
@@ -86,8 +87,9 @@ export function UpdatePrompt({ nav, searchQuery, flush, intervalMs }: Props) {
     <div className={styles.wrap} role="status" aria-live="polite">
       <div className={styles.card}>
         <div className={styles.copy}>
-          <p className={styles.title}>Update available?</p>
+          <p className={styles.title}>Would you like to update?</p>
           <p className={styles.meta}>{formatUpdateLabel(remote)}</p>
+          <p className={styles.hint}>Your ledger stays in this browser.</p>
         </div>
         <div className={styles.actions}>
           <button

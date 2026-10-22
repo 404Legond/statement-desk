@@ -5,6 +5,7 @@ import { HostSession, type HostStatus } from "./hostSession";
 import {
   createRelayRoom,
   downloadRelayFile,
+  explainRelayFailure,
   phoneUploadUrl,
   pollRelayRoom,
   relayEnabled,
@@ -111,7 +112,10 @@ export function SendByPhoneModal({ onClose, onFile }: Props) {
     if (relayEnabled()) {
       void runRelay().catch((e) => {
         if (!cancelled) {
-          setStatus({ phase: "error", message: (e as Error).message || "Relay unavailable." });
+          setStatus({
+            phase: "error",
+            message: explainRelayFailure(e, "start the phone link"),
+          });
         }
       });
     } else {

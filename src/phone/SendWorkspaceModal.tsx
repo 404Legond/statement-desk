@@ -6,6 +6,7 @@ import { exportBackupData } from "../storage/db";
 import {
   claimWorkspaceUrl,
   createRelayRoom,
+  explainRelayFailure,
   relayEnabled,
   uploadRelayFile,
 } from "./relay";
@@ -63,7 +64,7 @@ export function SendWorkspaceModal({ onClose }: Props) {
       setPhase("ready");
     } catch (e) {
       setPhase("error");
-      setErr((e as Error).message || "Could not prepare the transfer.");
+      setErr(explainRelayFailure(e, "prepare the transfer"));
     }
   };
 
