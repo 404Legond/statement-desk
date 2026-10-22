@@ -192,6 +192,28 @@
   font: inherit;
   font-size: 13px;
 }
+.taxEmpty {
+  margin: 0 22px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid #e8d29d;
+  background: var(--sd-warn-bg, #fff8e8);
+  color: var(--sd-ink);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.taxEmpty p { margin: 0 0 6px; }
+.taxEmpty p:last-child { margin: 0; }
+.yearJump {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--sd-link, #0077c5);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: underline;
+}
 .taxPreview {
   padding: 20px 22px 10px;
 }

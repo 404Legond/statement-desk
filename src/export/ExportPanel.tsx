@@ -13,9 +13,11 @@ import {
   getYearWorksheet,
   loadWorksheetStore,
   parseMoneyToCents,
+  pickDefaultTaxYear,
   saveWorksheetStore,
   setYearWorksheet,
   slugLineId,
+  taxYearRowCounts,
   type YearWorksheet,
 } from "../reports";
 import { downloadBlob } from "./download";
@@ -93,8 +95,8 @@ export function ExportPanel() {
       if (cancelled) return;
       setRows(txns);
       setCategories(cats);
-      const years = availableTaxYears(txns, 2025);
-      const y = years.includes(2025) ? 2025 : years[0] ?? 2025;
+      // Use the year that actually has ledger rows — not a hard-coded empty year.
+      const y = pickDefaultTaxYear(txns, new Date().getFullYear());
       setTaxYear(y);
       setWorksheet(getYearWorksheet(loadWorksheetStore(), y));
     });
@@ -121,7 +123,11 @@ export function ExportPanel() {
   const ranged = useMemo(() => filterByRange(rows ?? [], range), [rows, range]);
   const scoped = useMemo(() => (rangeInvalid ? [] : filterByScope(ranged, scope)), [ranged, scope, rangeInvalid]);
   const summary = useMemo(() => summarizeScope(scoped), [scoped]);
-  const taxYears = useMemo(() => availableTaxYears(rows ?? [], 2025), [rows]);
+  const taxYears = useMemo(
+    () => availableTaxYears(rows ?? [], new Date().getFullYear()),
+    [rows],
+  );
+  const yearCounts = useMemo(() => taxYearRowCounts(rows ?? []), [rows]);
   const extraLines = useMemo(() => customLinesAsDefs(worksheet), [worksheet]);
   const taxOpts = useMemo(
     () => ({ categories, extraLines, overrides: worksheet.overrides }),
@@ -130,6 +136,10 @@ export function ExportPanel() {
   const taxStatement = useMemo(
     () => buildTaxStatement(rows ?? [], taxYear, taxOpts),
     [rows, taxYear, taxOpts],
+  );
+  const yearsWithData = useMemo(
+    () => taxYears.filter((y) => (yearCounts.get(y) ?? 0) > 0),
+    [taxYears, yearCounts],
   );
   const editedCount = taxStatement.lines.filter((l) => l.edited).length;
   const existingLineIds = useMemo(
@@ -259,8 +269,21 @@ export function ExportPanel() {
         extraLines: customLinesAsDefs(yearSheet),
         overrides: yearSheet.overrides,
       });
+      if (statement.rowCount === 0) {
+        const better = pickDefaultTaxYear(txns, taxYear);
+        setMessage(
+          better !== taxYear
+            ? `No ledger rows in ${taxYear}. Switch tax year to ${better} (where your imports are), then download again.`
+            : `No ledger rows in ${taxYear} yet. Import a statement first, then download Excel.`,
+        );
+        return;
+      }
       downloadBlob(blob, filename);
-      setMessage(`Downloaded ${filename} · tax year ${taxYear} · ${statement.rowCount} rows`);
+      setMessage(
+        `Downloaded ${filename} · tax year ${taxYear} · ${statement.rowCount} ledger row${
+          statement.rowCount === 1 ? "" : "s"
+        } rolled up`,
+      );
     } catch (err) {
       setMessage(err instanceof Error ? err.message : "Tax statement export failed.");
     } finally {
@@ -290,21 +313,60 @@ export function ExportPanel() {
                   aria-label="Tax year"
                   onChange={(e) => setTaxYear(Number(e.target.value))}
                 >
-                  {taxYears.map((y) => (
-                    <option key={y} value={y}>{y}</option>
-                  ))}
+                  {taxYears.map((y) => {
+                    const n = yearCounts.get(y) ?? 0;
+                    return (
+                      <option key={y} value={y}>
+                        {n > 0 ? `${y} · ${n} rows` : `${y} · empty`}
+                      </option>
+                    );
+                  })}
                 </select>
               </label>
               <button
                 type="button"
                 className={styles.primary}
-                disabled={busy !== null}
+                disabled={busy !== null || taxStatement.rowCount === 0}
+                title={
+                  taxStatement.rowCount === 0
+                    ? `No ledger rows in ${taxYear}. Switch to a year with imports first.`
+                    : undefined
+                }
                 onClick={() => void runTaxExport()}
               >
                 {busy === "tax-xlsx" ? "Preparing…" : "Download Excel"}
               </button>
             </div>
           </div>
+
+          {taxStatement.rowCount === 0 ? (
+            <div className={styles.taxEmpty} role="status">
+              <p>
+                <strong>Nothing to roll up for {taxYear}.</strong> The worksheet stays at $0.00 until
+                this tax year has ledger rows.
+              </p>
+              {yearsWithData.length > 0 ? (
+                <p>
+                  Your imports are in{" "}
+                  {yearsWithData.map((y, i) => (
+                    <span key={y}>
+                      {i > 0 ? ", " : ""}
+                      <button
+                        type="button"
+                        className={styles.yearJump}
+                        onClick={() => setTaxYear(y)}
+                      >
+                        {y}
+                      </button>
+                    </span>
+                  ))}
+                  . Switch year, then download Excel.
+                </p>
+              ) : (
+                <p>Import a statement on the Import page first.</p>
+              )}
+            </div>
+          ) : null}
 
           <div className={styles.taxToolbar}>
             <div className={styles.taxView} role="group" aria-label="Statement view">

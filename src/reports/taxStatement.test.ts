@@ -8,7 +8,9 @@ import {
   availableTaxYears,
   buildTaxStatement,
   centsToMoney,
+  pickDefaultTaxYear,
   scaleMonthsToTotal,
+  taxYearRowCounts,
 } from "./taxStatement";
 import { parseMoneyToCents } from "./worksheet";
 
@@ -187,5 +189,61 @@ describe("tax statement", () => {
     );
     expect(years[0]).toBe(2025);
     expect(years).toContain(2024);
+  });
+
+  it("does not inject an empty fallback year when ledger years exist", () => {
+    const years = availableTaxYears(
+      [tx({ id: "1", date: "2026-02-01", description: "a", amount: 1, type: "income" })],
+      2025,
+    );
+    expect(years).toEqual([2026]);
+  });
+
+  it("uses fallback only when the ledger is empty", () => {
+    expect(availableTaxYears([], 2025)).toEqual([2025]);
+  });
+
+  it("counts rows per tax year and picks the busiest year", () => {
+    const rows = [
+      tx({ id: "1", date: "2025-01-01", description: "a", amount: 1, type: "income" }),
+      tx({ id: "2", date: "2026-03-01", description: "b", amount: 1, type: "income" }),
+      tx({ id: "3", date: "2026-04-01", description: "c", amount: 1, type: "expenditure" }),
+      tx({ id: "4", date: "2026-05-01", description: "d", amount: 1, type: "expenditure" }),
+    ];
+    const counts = taxYearRowCounts(rows);
+    expect(counts.get(2025)).toBe(1);
+    expect(counts.get(2026)).toBe(3);
+    expect(pickDefaultTaxYear(rows, 2025)).toBe(2026);
+    expect(pickDefaultTaxYear([], 2025)).toBe(2025);
+  });
+
+  it("rolls up only the selected tax year so an empty year stays at zero", () => {
+    const rows = [
+      tx({
+        id: "1",
+        date: "2026-06-15",
+        description: "Job payment",
+        amount: 1000,
+        type: "income",
+        category: "income",
+      }),
+      tx({
+        id: "2",
+        date: "2026-06-16",
+        description: "HOME DEPOT",
+        amount: 50,
+        type: "expenditure",
+        category: "supplies-and-materials",
+      }),
+    ];
+    const empty2025 = buildTaxStatement(rows, 2025, { categories: DEFAULT_CATEGORIES });
+    expect(empty2025.rowCount).toBe(0);
+    expect(empty2025.incomeCents).toBe(0);
+    expect(empty2025.totalExpenseCents).toBe(0);
+
+    const filled2026 = buildTaxStatement(rows, 2026, { categories: DEFAULT_CATEGORIES });
+    expect(filled2026.rowCount).toBe(2);
+    expect(filled2026.incomeCents).toBe(100000);
+    expect(filled2026.totalExpenseCents).toBe(5000);
   });
 });

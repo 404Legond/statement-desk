@@ -222,12 +222,45 @@ export function formatTaxMoney(cents: number): string {
 }
 
 export function availableTaxYears(txs: Transaction[], fallback = new Date().getFullYear()): number[] {
-  const years = new Set<number>([fallback]);
+  const years = new Set<number>();
   for (const t of txs) {
     const y = Number(t.date.slice(0, 4));
     if (y >= 2000 && y <= 2100) years.add(y);
   }
+  if (years.size === 0) years.add(fallback);
   return [...years].sort((a, b) => b - a);
+}
+
+/** Count ledger rows per calendar year (YYYY). */
+export function taxYearRowCounts(txs: Transaction[]): Map<number, number> {
+  const counts = new Map<number, number>();
+  for (const t of txs) {
+    const y = Number(t.date.slice(0, 4));
+    if (y < 2000 || y > 2100) continue;
+    counts.set(y, (counts.get(y) ?? 0) + 1);
+  }
+  return counts;
+}
+
+/**
+ * Prefer the year with the most ledger activity so Export isn’t stuck on an
+ * empty tax year (e.g. 2025 selected while imports are dated 2026).
+ */
+export function pickDefaultTaxYear(
+  txs: Transaction[],
+  fallback = new Date().getFullYear(),
+): number {
+  const counts = taxYearRowCounts(txs);
+  if (counts.size === 0) return fallback;
+  let best = fallback;
+  let bestN = -1;
+  for (const [y, n] of counts) {
+    if (n > bestN || (n === bestN && y > best)) {
+      best = y;
+      bestN = n;
+    }
+  }
+  return best;
 }
 
 export { BUILTIN_TAX_LINES };

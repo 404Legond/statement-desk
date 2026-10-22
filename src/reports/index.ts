@@ -10,6 +10,8 @@ export {
 } from "./taxLines";
 export {
   availableTaxYears,
+  pickDefaultTaxYear,
+  taxYearRowCounts,
   buildTaxStatement,
   centsToMoney,
   formatTaxMoney,
