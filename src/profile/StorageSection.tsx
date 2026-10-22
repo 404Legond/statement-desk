@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { SendWorkspaceModal } from "../phone/SendWorkspaceModal";
 import { decryptBackup, encryptBackup } from "../storage/backup";
 import { exportBackupData, importBackupData, type BackupData } from "../storage/db";
 import styles from "./ProfileSheet.module.css";
@@ -16,7 +17,7 @@ const stamp = () => new Date().toISOString().slice(0, 10);
 const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "Never");
 
 /** Backup & restore — everything runs locally; files only go where the user saves them. */
-export function StorageSection() {
+export function StorageSection({ compact = false }: { compact?: boolean }) {
   const [lastBackup, setLastBackup] = useState<string | null>(() => localStorage.getItem(LAST_BACKUP_KEY));
   const [encrypt, setEncrypt] = useState(true);
   const [pass, setPass] = useState("");
@@ -25,6 +26,7 @@ export function StorageSection() {
   const [restore, setRestore] = useState<{ name: string; text: string; encrypted: boolean } | null>(null);
   const [restorePass, setRestorePass] = useState("");
   const [preview, setPreview] = useState<BackupData | null>(null);
+  const [sendDeviceOpen, setSendDeviceOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const mismatch = encrypt && pass2.length > 0 && pass !== pass2;
@@ -90,16 +92,17 @@ export function StorageSection() {
   }
 
   return (
-    <section className={styles.section} aria-labelledby="sd-settings-storage">
-      <div className={styles.sectionHead}>
-        <h3 id="sd-settings-storage" className={styles.sectionTitle}>Backup &amp; restore</h3>
-        <p className={styles.helper}>
-          Changes save automatically to this browser. Browsers can clear site data, so keep a backup file somewhere safe.
-        </p>
-      </div>
+    <section className={styles.section} aria-labelledby={compact ? undefined : "sd-settings-storage"}>
+      {!compact && (
+        <div className={styles.sectionHead}>
+          <h3 id="sd-settings-storage" className={styles.sectionTitle}>Backup &amp; restore</h3>
+          <p className={styles.helper}>
+            Changes save automatically to this browser. Keep a backup file somewhere safe.
+          </p>
+        </div>
+      )}
 
       <dl className={styles.kv}>
-        <dt>Storage</dt><dd>IndexedDB, this browser only</dd>
         <dt>Last backup</dt><dd className={lastBackup ? "" : styles.kvWarn}>{fmt(lastBackup)}</dd>
       </dl>
 
@@ -132,9 +135,17 @@ export function StorageSection() {
           <button type="button" className={styles.primary} disabled={!canBackup} onClick={doBackup}>
             Download {encrypt ? "encrypted " : ""}backup
           </button>
+          <button type="button" className={styles.secondary} onClick={() => setSendDeviceOpen(true)}>
+            Send to another device
+          </button>
           {mismatch && <span className={styles.errText}>Passphrases don't match</span>}
         </div>
+        <p className={styles.fieldHint}>
+          Two laptops? Use Send to another device — encrypts this workspace, gives you a one-time link, and the other browser claims it.
+        </p>
       </div>
+
+      {sendDeviceOpen ? <SendWorkspaceModal onClose={() => setSendDeviceOpen(false)} /> : null}
 
       <div className={styles.subBlock}>
         <span className={styles.label}>Restore from file</span>

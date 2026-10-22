@@ -2,17 +2,19 @@
   /* Surfaces — modern Platform canvas */
   --sd-bg: #f4f5f8;
   --sd-surface: #ffffff;
-  --sd-surface-muted: #f4f5f8;
+  --sd-surface-muted: #f7f8fa;
+  --sd-surface-raised: #ffffff;
   --sd-border: #e3e6ea;
   --sd-border-strong: #c7c9cc;
+  --sd-border-soft: #eceef1;
 
   /* Text */
-  --sd-ink: #393a3d;
-  --sd-ink-secondary: #6b6c72;
-  --sd-ink-muted: #74777d; /* was #8d9096 (3.2:1); now 4.5:1 on white for AA */
+  --sd-ink: #212326;
+  --sd-ink-secondary: #5c5e66;
+  --sd-ink-muted: #6b6c72;
   --sd-ink-disabled: #a9abb0;
   --sd-ink-inverse: #ffffff;
-  --sd-navy: #2c2e2f;
+  --sd-navy: #212326;
 
   /* Accent */
   --sd-accent: #2ca01c;
@@ -42,11 +44,12 @@
   --sd-icon-teal: #0d9488;
   --sd-icon-navy: #1e3a5f;
   --sd-icon-blue: #0077c5;
-  --sd-icon-amber: #d97706;
+  --sd-icon-amber: #e09b00;
   --sd-icon-rose: #be123c;
+  --sd-icon-slate: #3d4f66;
 
   /* Type */
-  --sd-font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --sd-font: "Nunito Sans", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --sd-font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
   --sd-text-xs: 0.75rem;      /* 12 */
   --sd-text-sm: 0.8125rem;    /* 13 */
@@ -54,28 +57,34 @@
   --sd-text-lg: 1rem;         /* 16 */
   --sd-text-xl: 1.5rem;       /* 24 */
   --sd-text-2xl: 2rem;        /* 32 */
-  --sd-leading-tight: 1.2;    /* headings */
-  --sd-leading: 1.45;         /* body */
+  --sd-text-display: 2.25rem; /* 36 */
+  --sd-leading-tight: 1.15;
+  --sd-leading: 1.45;
   --sd-weight-regular: 400;
   --sd-weight-medium: 500;
   --sd-weight-semibold: 600;
   --sd-weight-bold: 700;
-  --sd-tracking-caps: 0.04em; /* uppercase table headers */
+  --sd-tracking-caps: 0.06em;
+  --sd-tracking-tight: -0.03em;
 
   /* Layout — 8pt grid only */
-  --sd-sidebar-w: 208px;
+  --sd-sidebar-w: 232px;
   --sd-topbar-h: 56px;
   --sd-content-max: 1440px;
-  --sd-content-pad: clamp(24px, 3vw, 40px);
+  --sd-content-pad: clamp(24px, 2.8vw, 40px);
   --sd-section-gap: 24px;
   --sd-radius: 12px;
   --sd-radius-sm: 8px;
+  --sd-radius-lg: 16px;
   --sd-radius-pill: 999px;
   --sd-nav-bg: #ffffff;
-  --sd-shadow: 0 1px 2px rgba(57, 58, 61, 0.06);
-  --sd-shadow-card: 0 1px 2px rgba(57, 58, 61, 0.06);
-  --sd-shadow-menu: 0 12px 32px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.08);
-  --sd-shadow-dialog: 0 24px 48px rgba(15, 23, 42, 0.18), 0 2px 8px rgba(15, 23, 42, 0.08);
+
+  /* Elevation — quiet, intentional depth */
+  --sd-shadow: 0 1px 2px rgba(33, 35, 38, 0.04);
+  --sd-shadow-card: 0 1px 2px rgba(33, 35, 38, 0.04), 0 0 0 1px rgba(33, 35, 38, 0.02);
+  --sd-shadow-hover: 0 8px 24px rgba(23, 50, 77, 0.08), 0 2px 6px rgba(23, 50, 77, 0.04);
+  --sd-shadow-menu: 0 16px 40px rgba(15, 23, 42, 0.14), 0 4px 12px rgba(15, 23, 42, 0.06);
+  --sd-shadow-dialog: 0 28px 56px rgba(15, 23, 42, 0.18), 0 8px 16px rgba(15, 23, 42, 0.06);
 
   /* Spacing scale (4 / 8 / 12 / 16 / 24 / 32 / 40 / 48) */
   --sd-space-1: 4px;
@@ -99,7 +108,7 @@
   --sd-border-focus: var(--sd-link);
   --sd-border-invalid: var(--sd-expense);
 
-  /* Elevation (0 flat / 1 card / 2 menu / 3 dialog) */
+  /* Elevation aliases */
   --sd-elev-0: none;
   --sd-elev-1: var(--sd-shadow-card);
   --sd-elev-2: var(--sd-shadow-menu);
@@ -121,7 +130,8 @@
   --sd-z-toast: 300;
 
   /* Focus + motion */
-  --sd-focus-ring: 0 0 0 2px var(--sd-surface), 0 0 0 4px var(--sd-link);
-  --sd-duration: 120ms;
-  --sd-ease: cubic-bezier(.2, 0, 0, 1);
+  --sd-focus-ring: 0 0 0 2px var(--sd-surface), 0 0 0 4px rgba(0, 119, 197, 0.45);
+  --sd-duration: 160ms;
+  --sd-duration-fast: 100ms;
+  --sd-ease: cubic-bezier(0.2, 0, 0, 1);
 }

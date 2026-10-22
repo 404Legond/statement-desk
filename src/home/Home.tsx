@@ -10,6 +10,7 @@ type Props = {
   transactions: Transaction[];
   onNavigate: (id: NavId) => void;
   onAdd: (type: TransactionType) => void;
+  lastSavedAt?: string | null;
 };
 
 type AccountRow = { name: string; balance: number; reviewed: boolean };
@@ -65,10 +66,50 @@ function TileIcon({ kind }: { kind: string }) {
   }
 }
 
-export function Home({ transactions, onNavigate, onAdd }: Props) {
+function HeroAmount({ value }: { value: number }) {
+  const neg = value < 0;
+  const formatted = formatMoney(Math.abs(value));
+  const digits = formatted.startsWith("$") ? formatted.slice(1) : formatted;
+  const dot = digits.lastIndexOf(".");
+  const dollars = dot >= 0 ? digits.slice(0, dot) : digits;
+  const cents = dot >= 0 ? digits.slice(dot) : "";
+  return (
+    <span className={`${styles.heroAmount} ${neg ? styles.neg : ""}`}>
+      {neg ? "−" : ""}
+      <span className={styles.heroCurrency}>$</span>
+      <span className={styles.heroDollars}>{dollars}</span>
+      <span className={styles.heroCents}>{cents}</span>
+    </span>
+  );
+}
+
+function AccountGlyph() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M3 10l9-6 9 6" />
+      <path d="M5 10v8M10 10v8M14 10v8M19 10v8" />
+      <path d="M3 18h18" />
+    </svg>
+  );
+}
+
+const ACCT_TONES = ["green", "blue", "navy", "teal", "amber"] as const;
+
+export function Home({ transactions, onNavigate, onAdd, lastSavedAt = null }: Props) {
   const fname = firstName(useProfile().displayName);
   const real = useMemo(() => transactions.filter(isRealTransaction), [transactions]);
   const isEmpty = !hasRealTransactions(transactions);
+  const savedLabel = useMemo(() => {
+    if (!lastSavedAt) return null;
+    try {
+      return new Date(lastSavedAt).toLocaleString(undefined, {
+        dateStyle: "medium",
+        timeStyle: "short",
+      });
+    } catch {
+      return null;
+    }
+  }, [lastSavedAt]);
 
   const stats = useMemo(() => {
     const income = real.filter((t) => t.type === "income").reduce((s, t) => s + t.amount, 0);
@@ -138,46 +179,87 @@ export function Home({ transactions, onNavigate, onAdd }: Props) {
     { id: "categories" as const, label: "Categories", tone: "navy", icon: "categories" },
     { id: "export" as const, label: "Export", tone: "blue", icon: "export" },
     { id: "ledger" as const, label: "Needs review", tone: "amber", icon: "review", review: true },
-    { id: "ledger" as const, label: "Net cash flow", tone: "rose", icon: "cashflow" },
+    { id: "ledger" as const, label: "Net cash flow", tone: "slate", icon: "cashflow" },
   ];
+  const emptyCarousel = carousel.slice(0, 4);
 
   if (isEmpty) {
     return (
       <div className={`${styles.home} ${styles.homeEmpty}`}>
         <header className={styles.hero}>
           <h1 className={styles.greeting}>{greetingFor()}{fname ? `, ${fname}` : ""}!</h1>
-          <p className={styles.subtitle}>Your private workspace — everything stays on this device.</p>
+          <p className={styles.subtitle}>Import a statement or add income and expenses to get started.</p>
         </header>
+
+        <div className={styles.carousel} role="navigation" aria-label="Shortcuts">
+          {emptyCarousel.map((item, i) => (
+            <button key={`${item.label}-${i}`} type="button" className={styles.tile} onClick={() => onNavigate(item.id)}>
+              <IconCircle tone={item.tone}><TileIcon kind={item.icon} /></IconCircle>
+              <span className={styles.tileLabel}>{item.label}</span>
+            </button>
+          ))}
+        </div>
 
         <section className={styles.onboard} aria-labelledby="onboard-title">
           <div className={styles.onboardMain}>
-            <IconCircle tone="teal"><TileIcon kind="import" /></IconCircle>
+            <p className={styles.onboardEyebrow}>Get started</p>
             <h2 id="onboard-title" className={styles.onboardTitle}>Bring in your first statement</h2>
             <p className={styles.onboardText}>
-              Import a bank or card statement and we’ll sort every line into income and expenditures.
-              Processing runs on this device — nothing is uploaded.
+              Drop a bank or card statement, confirm the lines, and keep a clean income and expenditure ledger.
             </p>
             <div className={styles.onboardActions}>
-              <button type="button" className={styles.btnPrimary} onClick={() => onNavigate("import")}>Import statement</button>
-              <button type="button" className={styles.btnGhost} onClick={() => { onAdd("income"); onNavigate("ledger"); }}>Add income</button>
-              <button type="button" className={styles.btnGhost} onClick={() => { onAdd("expenditure"); onNavigate("ledger"); }}>Add expense</button>
+              <button type="button" className={styles.btnPrimary} onClick={() => onNavigate("import")}>
+                Import statement
+              </button>
+              <button
+                type="button"
+                className={styles.btnGhost}
+                onClick={() => { onAdd("income"); onNavigate("ledger"); }}
+              >
+                Add income
+              </button>
+              <button
+                type="button"
+                className={styles.btnGhost}
+                onClick={() => { onAdd("expenditure"); onNavigate("ledger"); }}
+              >
+                Add expense
+              </button>
             </div>
           </div>
           <ol className={styles.steps}>
-            <li><span className={styles.stepNum}>1</span><div><strong>Import</strong><span>Drop a statement file.</span></div></li>
-            <li><span className={styles.stepNum}>2</span><div><strong>Review</strong><span>Confirm flagged rows and categories.</span></div></li>
-            <li><span className={styles.stepNum}>3</span><div><strong>Export</strong><span>Download a clean spreadsheet.</span></div></li>
+            <li>
+              <span className={styles.stepNum} aria-hidden>1</span>
+              <div>
+                <strong>Import</strong>
+                <span>Upload a PDF or image</span>
+              </div>
+            </li>
+            <li>
+              <span className={styles.stepNum} aria-hidden>2</span>
+              <div>
+                <strong>Review</strong>
+                <span>Check amounts and categories</span>
+              </div>
+            </li>
+            <li>
+              <span className={styles.stepNum} aria-hidden>3</span>
+              <div>
+                <strong>Export</strong>
+                <span>Download tax-ready files</span>
+              </div>
+            </li>
           </ol>
         </section>
 
         <div className={`${styles.insights} ${styles.insightsEmpty}`}>
           {[
-            { t: "Income vs spend", m: "Cash flow by month will chart here after your first import.", icon: "cashflow", go: "import" as const },
-            { t: "For review", m: "Rows that need a category will queue here for a quick pass.", icon: "review", go: "ledger" as const },
-            { t: "Top spending", m: "Your biggest expense categories will rank here.", icon: "categories", go: "categories" as const },
-            { t: "Accounts", m: "Balances by account land here once statements are in.", icon: "ledger", go: "ledger" as const },
+            { t: "Income vs spend", m: "Cash flow by month will chart here after your first import.", icon: "cashflow", go: "import" as const, edge: "green" },
+            { t: "For review", m: "Rows that need a category will queue here for a quick pass.", icon: "review", go: "ledger" as const, edge: "amber" },
+            { t: "Top spending", m: "Your biggest expense categories will rank here.", icon: "categories", go: "categories" as const, edge: "teal" },
+            { t: "Accounts", m: "Balances by account land here once statements are in.", icon: "ledger", go: "ledger" as const, edge: "navy" },
           ].map((w) => (
-            <section key={w.t} className={`${styles.widget} ${styles.widgetEmpty}`}>
+            <section key={w.t} className={`${styles.widget} ${styles.widgetEmpty} ${styles[`edge_${w.edge}`]}`}>
               <p className={styles.cardEyebrow}>{w.t}</p>
               <div className={styles.emptyPrompt}>
                 <span className={styles.emptyIcon} aria-hidden><TileIcon kind={w.icon} /></span>
@@ -188,34 +270,6 @@ export function Home({ transactions, onNavigate, onAdd }: Props) {
               </div>
             </section>
           ))}
-        </div>
-
-        <div className={styles.emptyLower}>
-          <section className={styles.privacyBand} aria-labelledby="privacy-title">
-            <h2 id="privacy-title" className={styles.bandTitle}>Private by design</h2>
-            <ul className={styles.privacyList}>
-              <li>Statements never leave this browser — no login, no cloud sync, no analytics.</li>
-              <li>Text recognition, when ready, will run on-device from bundled assets only.</li>
-              <li>You can erase everything from this device at any time.</li>
-            </ul>
-          </section>
-          <section className={styles.quickBand} aria-label="Quick actions">
-            <h2 className={styles.bandTitle}>Quick actions</h2>
-            <div className={styles.quickGrid}>
-              {[
-                { label: "Import statement", hint: "PDF or image", id: "import" as const, icon: "import" },
-                { label: "Open ledger", hint: "Income & spend", id: "ledger" as const, icon: "ledger" },
-                { label: "Categories", hint: "Rules & labels", id: "categories" as const, icon: "categories" },
-                { label: "Export", hint: "When you have data", id: "export" as const, icon: "export" },
-              ].map((a) => (
-                <button key={a.id} type="button" className={styles.quickTile} onClick={() => onNavigate(a.id)}>
-                  <span className={styles.quickIcon} aria-hidden><TileIcon kind={a.icon} /></span>
-                  <span className={styles.quickLabel}>{a.label}</span>
-                  <span className={styles.quickHint}>{a.hint}</span>
-                </button>
-              ))}
-            </div>
-          </section>
         </div>
 
         <section className={`${styles.widget} ${styles.recentEmpty}`} aria-labelledby="recent-empty-title">
@@ -242,10 +296,25 @@ export function Home({ transactions, onNavigate, onAdd }: Props) {
 
   return (
     <div className={styles.home}>
-      {/* Hero — greeting first */}
       <header className={styles.hero}>
         <h1 className={styles.greeting}>{greetingFor()}{fname ? `, ${fname}` : ""}!</h1>
-        <p className={styles.subtitle}>Your private workspace — everything stays on this device.</p>
+        <p className={styles.subtitle}>
+          Pick up where you left off
+          {savedLabel ? ` · ${savedLabel}` : ""}.
+        </p>
+        <div className={styles.onboardActions} style={{ marginTop: 12 }}>
+          <button type="button" className={styles.btnPrimary} onClick={() => onNavigate("ledger")}>
+            Continue in Ledger
+          </button>
+          <button type="button" className={styles.btnGhost} onClick={() => onNavigate("import")}>
+            Import more
+          </button>
+          {stats.reviewCount > 0 ? (
+            <button type="button" className={styles.btnGhost} onClick={() => onNavigate("ledger")}>
+              {stats.reviewCount} to review
+            </button>
+          ) : null}
+        </div>
       </header>
 
       {/* Primary hubs: enlarged icon tiles (QBO carousel rhythm) */}
@@ -267,137 +336,146 @@ export function Home({ transactions, onNavigate, onAdd }: Props) {
       </div>
 
       {/* Activity feed */}
-      <section className={styles.section}>
+      <section className={styles.section} aria-labelledby="activity-title">
         <div className={styles.sectionHead}>
-          <h2 className={styles.sectionTitle}>Activity feed</h2>
+          <h2 id="activity-title" className={styles.sectionTitle}>Activity feed</h2>
+          <button type="button" className={styles.viewAll} onClick={() => onNavigate("ledger")}>View all</button>
         </div>
         <div className={styles.feedRow}>
-          <article className={styles.feedCard}>
-            <div className={styles.feedIcon} aria-hidden>
-              <Svg d="M8 6h8M8 10h8M8 14h5M6 3h12a1 1 0 0 1 1 1v16l-4-2-4 2-4-2-4 2V4a1 1 0 0 1 1-1z" />
-            </div>
-            <div className={styles.feedBody}>
-              <h3 className={styles.feedHeading}>Needs review</h3>
-              <p className={styles.feedText}>
-                {stats.reviewCount === 0
-                  ? "All transactions look categorized. Nice work."
-                  : `${stats.reviewCount} ${stats.reviewCount === 1 ? "row" : "rows"} · ${formatMoney(stats.reviewAmt)} flagged for a closer look.`}
-              </p>
-              <button type="button" className={styles.feedLink} onClick={() => onNavigate("ledger")}>
-                {stats.reviewCount ? "Review all" : "Open ledger"}
-              </button>
-            </div>
+          <article className={`${styles.feedCard} ${styles.toneBlue}`}>
+            <span className={styles.feedGlyph} aria-hidden>
+              <Svg d="M7 3h7l5 5v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM14 3v5h5M8 13h8M8 17h5" size={22} />
+            </span>
+            <h3 className={styles.feedHeading}>Needs review</h3>
+            <p className={styles.feedText}>
+              {stats.reviewCount === 0
+                ? "All transactions look categorized. Nice work."
+                : `${stats.reviewCount} ${stats.reviewCount === 1 ? "row" : "rows"} · ${formatMoney(stats.reviewAmt)} flagged for a closer look.`}
+            </p>
+            <button type="button" className={styles.feedLink} onClick={() => onNavigate("ledger")}>
+              {stats.reviewCount ? "Review all" : "Open ledger"}
+            </button>
           </article>
 
-          <article className={styles.feedCard}>
-            <div className={styles.feedIcon} aria-hidden>
-              <Svg d="M3 17l6-6 4 4 8-8M14 7h7v7" />
-            </div>
-            <div className={styles.feedBody}>
-              <h3 className={styles.feedHeading}>Net cash flow</h3>
-              <p className={styles.feedText}>
-                Income {formatMoney(stats.income)} · Spend {formatMoney(stats.spend)}.{" "}
-                <strong className={stats.net >= 0 ? styles.pos : styles.neg}>
-                  {stats.net >= 0 ? "+" : "−"}{formatMoney(Math.abs(stats.net))}
-                </strong>
-                {" "}this period.
-              </p>
-              <button type="button" className={styles.feedLink} onClick={() => onNavigate("ledger")}>
-                View ledger
-              </button>
-            </div>
+          <article className={`${styles.feedCard} ${styles.toneGreen}`}>
+            <span className={styles.feedGlyph} aria-hidden>
+              <Svg d="M4 18V6M4 18h16M7 14l3-3 2 2 5-6M14 7h4v4" size={22} />
+            </span>
+            <h3 className={styles.feedHeading}>Net cash flow</h3>
+            <p className={styles.feedText}>
+              Income {formatMoney(stats.income)} · Spend {formatMoney(stats.spend)}.{" "}
+              <strong className={stats.net >= 0 ? styles.pos : styles.neg}>
+                {stats.net >= 0 ? "+" : "−"}{formatMoney(Math.abs(stats.net))}
+              </strong>
+              {" "}this period.
+            </p>
+            <button type="button" className={styles.feedLink} onClick={() => onNavigate("ledger")}>
+              View ledger
+            </button>
           </article>
 
-          <article className={styles.feedCard}>
-            <div className={styles.feedIcon} aria-hidden>
-              <Svg d="M12 3v12M8 11l4 4 4-4M4 19h16" />
-            </div>
-            <div className={styles.feedBody}>
-              <h3 className={styles.feedHeading}>Import a statement</h3>
-              <p className={styles.feedText}>
-                Drop a PDF or image. Extraction runs on this device — nothing is uploaded.
-              </p>
-              <button type="button" className={styles.feedLink} onClick={() => onNavigate("import")}>
-                Import statement
-              </button>
-            </div>
+          <article className={`${styles.feedCard} ${styles.toneTeal}`}>
+            <span className={styles.feedGlyph} aria-hidden>
+              <Svg d="M12 3v12M8 11l4 4 4-4M4 19h16" size={22} />
+            </span>
+            <h3 className={styles.feedHeading}>Import a statement</h3>
+            <p className={styles.feedText}>
+              Drop a PDF or image, review the extracted lines, then confirm to the ledger.
+            </p>
+            <button type="button" className={styles.feedLink} onClick={() => onNavigate("import")}>
+              Import statement
+            </button>
           </article>
         </div>
       </section>
 
-
-      {/* Quiet create row — secondary to hubs / feed */}
       <div className={styles.actions} aria-label="Create">
+        <span className={styles.actionsLabel}>Create actions</span>
         <button type="button" className={styles.actionPill} onClick={() => onNavigate("import")}>Import statement</button>
         <button type="button" className={styles.actionPill} onClick={() => onAdd("income")}>Add income</button>
         <button type="button" className={styles.actionPill} onClick={() => onAdd("expenditure")}>Add expense</button>
         <button type="button" className={styles.actionPill} onClick={() => onNavigate("export")}>Export</button>
       </div>
 
-      {/* Glance + accounts — strong second band */}
-      <div className={styles.glance}>
-        <section className={styles.funnelCard}>
-          <p className={styles.cardEyebrow}>Cash flow at a glance</p>
-          <h2 className={styles.funnelTitle}>Track money in, money out, and what still needs a review.</h2>
-          <div className={styles.funnelCols}>
-            <div className={styles.funnelCol}>
-              <p className={styles.funnelLabel}>Income</p>
-              <p className={`${styles.funnelValue} ${styles.pos}`}>{formatMoney(stats.income)}</p>
-            </div>
-            <div className={styles.funnelCol}>
-              <p className={styles.funnelLabel}>Expenditures</p>
-              <p className={`${styles.funnelValue} ${styles.neg}`}>{formatMoney(stats.spend)}</p>
-            </div>
-            <div className={styles.funnelCol}>
-              <p className={styles.funnelLabel}>Net</p>
-              <p className={`${styles.funnelValue} ${stats.net >= 0 ? styles.pos : styles.neg}`}>
-                {stats.net >= 0 ? "+" : "−"}{formatMoney(Math.abs(stats.net))}
-              </p>
-            </div>
-            <div className={styles.funnelCol}>
-              <p className={styles.funnelLabel}>Needs review</p>
-              <p className={styles.funnelValue}>{stats.reviewCount}</p>
-            </div>
-          </div>
-        </section>
-
-        <aside className={styles.accountsCard}>
-          <div className={styles.accountsHead}>
-            <p className={styles.cardEyebrow}>Accounts</p>
-            <button type="button" className={styles.feedLink} onClick={() => onNavigate("ledger")}>Open ledger</button>
-          </div>
-          <p className={styles.accountsBalance}>
-            <span>Net across accounts</span>
-            <strong className={stats.net >= 0 ? styles.pos : styles.neg}>
-              {stats.net >= 0 ? "" : "−"}{formatMoney(Math.abs(stats.net))}
-            </strong>
-          </p>
-          <ul className={styles.accountList}>
-            {stats.accounts.length === 0 && (
-              <li className={styles.accountEmpty}>No accounts yet — import a statement to get started.</li>
-            )}
-            {stats.accounts.map((a) => (
-              <li key={a.name} className={styles.accountRow}>
-                <span className={styles.accountMark} aria-hidden>{a.name.charAt(0)}</span>
-                <div className={styles.accountMeta}>
-                  <span className={styles.accountName}>{a.name}</span>
-                  {a.reviewed ? (
-                    <span className={styles.reviewed}><span className={styles.check} aria-hidden>✓</span> Reviewed</span>
-                  ) : (
-                    <span className={styles.needsAttn}>Needs review</span>
-                  )}
+      <section className={styles.section} aria-labelledby="glance-title">
+        <div className={styles.sectionHead}>
+          <h2 id="glance-title" className={styles.sectionTitle}>At a glance</h2>
+        </div>
+        <div className={styles.glance}>
+          <section className={styles.funnelCard}>
+            <p className={styles.cardEyebrow}>Cash flow</p>
+            <h3 className={styles.funnelTitle}>Track money in, money out, and what still needs a review.</h3>
+            <div className={styles.funnelCols}>
+              <div className={styles.funnelCol}>
+                <p className={styles.funnelLabel}>Income</p>
+                <p className={styles.funnelHint}>Money that came in</p>
+                <p className={`${styles.funnelValue} ${styles.pos}`}>{formatMoney(stats.income)}</p>
+                <div className={styles.funnelFoot} aria-hidden />
+              </div>
+              <div className={styles.funnelCol}>
+                <p className={styles.funnelLabel}>Expenditures</p>
+                <p className={styles.funnelHint}>Money that went out</p>
+                <p className={`${styles.funnelValue} ${styles.neg}`}>{formatMoney(stats.spend)}</p>
+                <div className={styles.funnelFoot} aria-hidden />
+              </div>
+              <div className={styles.funnelCol}>
+                <p className={styles.funnelLabel}>Net</p>
+                <p className={styles.funnelHint}>Income minus spend</p>
+                <p className={`${styles.funnelValue} ${stats.net >= 0 ? styles.pos : styles.neg}`}>
+                  {stats.net >= 0 ? "+" : "−"}{formatMoney(Math.abs(stats.net))}
+                </p>
+                <div className={styles.funnelFoot} aria-hidden />
+              </div>
+              <div className={styles.funnelCol}>
+                <p className={styles.funnelLabel}>Needs review</p>
+                <p className={styles.funnelHint}>Rows still open</p>
+                <p className={styles.funnelValue}>{stats.reviewCount}</p>
+                <div className={styles.funnelFoot}>
+                  <button type="button" className={styles.funnelLink} onClick={() => onNavigate("ledger")}>Open ledger</button>
                 </div>
-                <span className={`${styles.accountBal} ${a.balance >= 0 ? styles.pos : styles.neg}`}>
-                  {a.balance >= 0 ? "" : "−"}{formatMoney(Math.abs(a.balance))}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </aside>
-      </div>
+              </div>
+            </div>
+          </section>
 
-      {/* Insight widgets — denser, cleaner */}
-      <div className={styles.insights}>
+          <aside className={styles.accountsCard}>
+            <div className={styles.accountsHead}>
+              <p className={styles.cardEyebrow}>Accounts</p>
+              <span className={styles.asOf}>As of today</span>
+            </div>
+            <p className={styles.accountsKicker}>Net across accounts</p>
+            <p className={styles.accountsHero}><HeroAmount value={stats.net} /></p>
+            <ul className={styles.accountList}>
+              {stats.accounts.length === 0 && (
+                <li className={styles.accountEmpty}>No accounts yet — import a statement to get started.</li>
+              )}
+              {stats.accounts.map((a, i) => (
+                <li key={a.name} className={styles.accountRow}>
+                  <span className={`${styles.accountMark} ${styles[`acct_${ACCT_TONES[i % ACCT_TONES.length]}`]}`} aria-hidden>
+                    <AccountGlyph />
+                  </span>
+                  <div className={styles.accountMeta}>
+                    <span className={styles.accountName}>{a.name}</span>
+                    {a.reviewed ? (
+                      <span className={styles.reviewed}><span className={styles.check} aria-hidden>✓</span> Reviewed</span>
+                    ) : (
+                      <span className={styles.needsAttn}>Needs review</span>
+                    )}
+                  </div>
+                  <span className={`${styles.accountBal} ${a.balance >= 0 ? styles.pos : styles.neg}`}>
+                    {a.balance >= 0 ? "" : "−"}{formatMoney(Math.abs(a.balance))}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </aside>
+        </div>
+      </section>
+
+      <section className={styles.section} aria-labelledby="insights-title">
+        <div className={styles.sectionHead}>
+          <h2 id="insights-title" className={styles.sectionTitle}>Insights</h2>
+        </div>
+        <div className={styles.insights}>
         <section className={styles.widget}>
           <div className={styles.widgetHead}>
             <p className={styles.cardEyebrow}>Income vs spend</p>
@@ -468,7 +546,8 @@ export function Home({ transactions, onNavigate, onAdd }: Props) {
             </ul>
           )}
         </section>
-      </div>
+        </div>
+      </section>
 
       <section className={`${styles.widget} ${styles.recent}`}>
         <div className={styles.widgetHead}>

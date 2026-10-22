@@ -130,10 +130,12 @@ export function SpreadsheetColumn({ type, rows, sort, categories, onAdd, onUpdat
         ? <span className={styles.reviewPill}>Needs review</span>
         : <span className={styles.cat}>{row.category || "—"}</span>;
     if (field === "description")
-      content = (<>
-        <span className={styles.descText}>{row.description || <span className={styles.placeholder}>Description</span>}</span>
-        {row.account && <span className={styles.acct}>{row.account}</span>}
-      </>);
+      content = (
+        <span className={styles.descStack}>
+          <span className={styles.descText}>{row.description || <span className={styles.placeholder}>Description</span>}</span>
+          {row.account ? <span className={styles.acct}>{row.account}</span> : null}
+        </span>
+      );
     return (
       <td className={cls} tabIndex={0} onClick={() => begin(row, field)}
         onKeyDown={(e) => { if (e.key === "Enter" || e.key === "F2") { e.preventDefault(); begin(row, field); } }}>

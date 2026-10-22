@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import {
   listTransactions,
   putStatement,
@@ -7,9 +7,16 @@ import {
   upsertTransactions,
   type StoredStatement,
 } from "../storage/db";
+import { clearImportDraft, loadImportDraft, saveImportDraft } from "../storage/importDraft";
 import type { Transaction } from "../types";
 import { isValidDate, parseAmount } from "../spreadsheet/engine";
+import { SendByPhoneModal } from "../phone/SendByPhoneModal";
 import styles from "./ImportPanel.module.css";
+import {
+  brainCategoryLabel,
+  nextBrainCategory,
+  suggestCategory,
+} from "./classifyType";
 import {
   candidatesFromText,
   extractPdfText,
@@ -68,9 +75,10 @@ function isPdfFile(file: File): boolean {
 }
 
 /** Full-width import workspace. Files stay local; nothing leaves the device. */
-export function ImportPanel() {
+export function ImportPanel({ onConfirmed }: { onConfirmed?: () => void } = {}) {
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
+  const [draftName, setDraftName] = useState<string | null>(null);
   const [statementId, setStatementId] = useState<string | null>(null);
   const [keep, setKeep] = useState(true);
   const [dragOver, setDragOver] = useState(false);
@@ -95,6 +103,46 @@ export function ImportPanel() {
   const [confirmedCount, setConfirmedCount] = useState(0);
   const [reviewFilter, setReviewFilter] = useState<"all" | "kept" | "duplicates">("all");
   const [pendingConfirm, setPendingConfirm] = useState(false);
+  const [sendPhoneOpen, setSendPhoneOpen] = useState(false);
+
+  // Resume an unfinished Import review after refresh.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const draft = await loadImportDraft();
+      if (!draft || cancelled) return;
+      existingRef.current = await listTransactions();
+      const marked = markDuplicates(draft.candidates, existingRef.current);
+      setCandidates(marked);
+      setStatementId(draft.statementId);
+      setDraftName(draft.fileName);
+      setExtractMeta(draft.extractMeta);
+      setProcessState("ocr-pending");
+      setStatusMsg(
+        `Restored ${marked.length} review row${marked.length === 1 ? "" : "s"} from your last session — confirm when ready.`,
+      );
+      setActiveStep(2);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Autosave review rows whenever they change (ledger confirm clears the draft).
+  useEffect(() => {
+    if (processState === "confirmed") return;
+    if (!candidates.length) return;
+    const name = file?.name || draftName || "statement";
+    const t = window.setTimeout(() => {
+      void saveImportDraft({
+        fileName: name,
+        statementId,
+        candidates,
+        extractMeta,
+      });
+    }, 400);
+    return () => window.clearTimeout(t);
+  }, [candidates, statementId, extractMeta, file, draftName, processState]);
 
   const keptCount = useMemo(() => candidates.filter((c) => c.keep).length, [candidates]);
   const dupCount = useMemo(() => candidates.filter((c) => c.duplicate).length, [candidates]);
@@ -140,6 +188,8 @@ export function ImportPanel() {
     setConfirmedCount(0);
     setReviewFilter("all");
     setPendingConfirm(false);
+    setDraftName(null);
+    void clearImportDraft();
   };
 
   const takeFile = useCallback(
@@ -189,14 +239,14 @@ export function ImportPanel() {
         setProcessState("idle");
         setActiveStep(0);
         setStatusMsg(
-          "File stored in this browser only. Click Process statement to extract text on this device.",
+          "File ready. Click Process statement to extract lines.",
         );
       } catch (e) {
         setFile(null);
         setStatementId(null);
         setProcessState("error");
         setStatusMsg(
-          e instanceof Error ? e.message : "Could not store that file on this device.",
+          e instanceof Error ? e.message : "Could not open that file.",
         );
         setActiveStep(-1);
       } finally {
@@ -243,7 +293,7 @@ export function ImportPanel() {
         setActiveStep(2);
         setProcessState("ocr-pending");
         setStatusMsg(
-          "Image OCR isn’t hooked up yet. PDF text extract runs entirely on this device — drop a text PDF, or keep this file for later.",
+          "Image OCR isn’t ready yet. Drop a text PDF for best results, or keep this file for later.",
         );
         return;
       }
@@ -271,7 +321,7 @@ export function ImportPanel() {
       } else {
         setProcessState("ocr-pending");
         setStatusMsg(
-          "PDF text was read on this device, but no date+amount lines were detected. Nothing was invented.",
+          "PDF text was read, but no date+amount lines were detected.",
         );
       }
     } catch (e) {
@@ -288,28 +338,36 @@ export function ImportPanel() {
     setBusy(true);
     try {
       const now = new Date().toISOString();
-      const rows: Transaction[] = kept.map((c) => ({
-        id: crypto.randomUUID(),
-        date: c.date,
-        description: c.description,
-        amount: c.amount,
-        type: c.type,
-        category: "",
-        needsReview: true,
-        sourceStatementId: statementId ?? undefined,
-        createdAt: now,
-        updatedAt: now,
-      }));
+      const rows: Transaction[] = kept.map((c) => {
+        const category = (c.category || "").trim();
+        return {
+          id: crypto.randomUUID(),
+          date: c.date,
+          description: c.description,
+          amount: c.amount,
+          type: c.type,
+          category,
+          needsReview: !category,
+          sourceStatementId: statementId ?? undefined,
+          createdAt: now,
+          updatedAt: now,
+        };
+      });
       await upsertTransactions(rows);
+      await clearImportDraft();
       if (!keep && statementId) {
         // Privacy: drop the original file once rows are saved unless the user chose to keep it.
         await deleteStatement(statementId).catch(() => {});
       }
       setConfirmedCount(rows.length);
       setProcessState("confirmed");
+      const auto = rows.filter((r) => r.category).length;
       setStatusMsg(
-        `Added ${rows.length} row${rows.length === 1 ? "" : "s"} to the ledger on this device. All marked Needs review — categories stay empty until you or rules set them.`,
+        auto
+          ? `Saved ${rows.length} row${rows.length === 1 ? "" : "s"} to your ledger — ${auto} auto-categorized. Opening Ledger…`
+          : `Saved ${rows.length} row${rows.length === 1 ? "" : "s"} to your ledger. Opening Ledger…`,
       );
+      onConfirmed?.();
     } catch (e) {
       setProcessState("error");
       setStatusMsg(e instanceof Error ? e.message : "Could not save rows to the ledger.");
@@ -319,8 +377,8 @@ export function ImportPanel() {
   };
 
   const dropMeta = file
-    ? `${formatBytes(file.size)} · ${mimeLabel(file)} · stored on this device`
-    : "or click to choose · PDF, JPG, PNG · up to 50 MB · never uploaded";
+    ? `${formatBytes(file.size)} · ${mimeLabel(file)}`
+    : "or click to choose · PDF, JPG, PNG · up to 50 MB";
 
   // Esc closes confirm; with a file and no rows yet, Enter runs Process.
   const onPageKey = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -391,7 +449,7 @@ export function ImportPanel() {
                   {file.name}
                 </p>
                 <p className={styles.dropSub}>
-                  {formatBytes(file.size)} · {keep ? "Stored on this device" : "Held in memory only"}
+                  {formatBytes(file.size)} · {keep ? "Original kept" : "Original discarded after confirm"}
                 </p>
               </div>
               <span className={styles.fileReady}>
@@ -446,19 +504,24 @@ export function ImportPanel() {
                   <span>PDF</span>
                   <span>JPG</span>
                   <span>PNG</span>
-                  <span>Local only</span>
                 </div>
               </div>
-              <button
-                type="button"
-                className={styles.dropBrowse}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  input.current?.click();
-                }}
-              >
-                Choose file
-              </button>
+              <div className={styles.dropActions} onClick={(e) => e.stopPropagation()}>
+                <button
+                  type="button"
+                  className={styles.dropBrowse}
+                  onClick={() => input.current?.click()}
+                >
+                  Choose file
+                </button>
+                <button
+                  type="button"
+                  className={styles.dropPhone}
+                  onClick={() => setSendPhoneOpen(true)}
+                >
+                  From another device
+                </button>
+              </div>
             </div>
           )}
           <input
@@ -472,6 +535,16 @@ export function ImportPanel() {
             }}
           />
         </div>
+
+        {sendPhoneOpen ? (
+          <SendByPhoneModal
+            onClose={() => setSendPhoneOpen(false)}
+            onFile={(f) => {
+              setSendPhoneOpen(false);
+              void takeFile(f);
+            }}
+          />
+        ) : null}
 
         {statusMsg && (
           <div
@@ -494,12 +567,12 @@ export function ImportPanel() {
                       ? "Text read — no rows yet"
                       : "Not ready yet"
                     : processState === "extracting"
-                      ? "Extracting on this device"
+                      ? "Extracting"
                       : "Status"}
             </strong>
             <span>{statusMsg}</span>
             {extractMeta && (
-              <span className={styles.statusHint}>{extractMeta} · pdf.js · this device only · nothing uploaded</span>
+              <span className={styles.statusHint}>{extractMeta}</span>
             )}
           </div>
         )}
@@ -575,84 +648,108 @@ export function ImportPanel() {
               <span>Date</span>
               <span>Description</span>
               <span>Type</span>
+              <span>Category</span>
               <span className={styles.r}>Amount</span>
               <span>Flag</span>
             </div>
           ) : null}
           {candidates.length > 0 ? (
-            visible.map((r) => (
-              <div key={r.key} className={styles.dataRow} data-dup={r.duplicate ? "true" : undefined}>
-                <label className={styles.keepCell}>
+            <div className={styles.tableBody} role="list" aria-label="Extracted statement rows">
+              {visible.map((r) => (
+                <div key={r.key} className={styles.dataRow} data-dup={r.duplicate ? "true" : undefined} role="listitem">
+                  <label className={styles.keepCell}>
+                    <input
+                      type="checkbox"
+                      checked={r.keep}
+                      disabled={processState === "confirmed"}
+                      onChange={() =>
+                        setCandidates((prev) =>
+                          prev.map((x) => (x.key === r.key ? { ...x, keep: !x.keep } : x)),
+                        )
+                      }
+                      aria-label={`Keep ${r.description}`}
+                    />
+                  </label>
                   <input
-                    type="checkbox"
-                    checked={r.keep}
+                    key={`${r.key}-d-${r.date}`}
+                    className={`${styles.descInput} ${styles.dateCell}`}
+                    defaultValue={r.date}
                     disabled={processState === "confirmed"}
-                    onChange={() =>
-                      setCandidates((prev) =>
-                        prev.map((x) => (x.key === r.key ? { ...x, keep: !x.keep } : x)),
-                      )
-                    }
-                    aria-label={`Keep ${r.description}`}
+                    aria-label={`Date for ${r.description}`}
+                    title="YYYY-MM-DD"
+                    onChange={(e) => {
+                      e.currentTarget.setAttribute("aria-invalid", isValidDate(e.currentTarget.value.trim()) ? "false" : "true");
+                    }}
+                    onBlur={(e) => {
+                      const v = e.currentTarget.value.trim();
+                      if (!isValidDate(v)) { e.currentTarget.value = r.date; e.currentTarget.setAttribute("aria-invalid", "false"); return; }
+                      editRow(r.key, (x) => ({ ...x, date: v }));
+                    }}
                   />
-                </label>
-                <input
-                  key={`${r.key}-d-${r.date}`}
-                  className={`${styles.descInput} ${styles.dateCell}`}
-                  defaultValue={r.date}
-                  disabled={processState === "confirmed"}
-                  aria-label={`Date for ${r.description}`}
-                  title="YYYY-MM-DD"
-                  onChange={(e) => {
-                    e.currentTarget.setAttribute("aria-invalid", isValidDate(e.currentTarget.value.trim()) ? "false" : "true");
-                  }}
-                  onBlur={(e) => {
-                    const v = e.currentTarget.value.trim();
-                    if (!isValidDate(v)) { e.currentTarget.value = r.date; e.currentTarget.setAttribute("aria-invalid", "false"); return; }
-                    editRow(r.key, (x) => ({ ...x, date: v }));
-                  }}
-                />
-                <input
-                  className={styles.descInput}
-                  value={r.description}
-                  disabled={processState === "confirmed"}
-                  aria-label={`Description for ${r.date}`}
-                  aria-invalid={r.keep && !r.description.trim() ? true : undefined}
-                  onChange={(e) => {
-                    const v = e.target.value;
-                    editRow(r.key, (x) => ({ ...x, description: v }));
-                  }}
-                />
-                <button
-                  type="button"
-                  className={styles.typeBtn}
-                  disabled={processState === "confirmed"}
-                  onClick={() =>
-                    editRow(r.key, (x) => ({ ...x, type: x.type === "income" ? "expenditure" : "income" }))
-                  }
-                >
-                  {r.type === "income" ? "Income" : "Spend"}
-                </button>
-                <input
-                  key={`${r.key}-${r.amount}`}
-                  className={`${styles.descInput} ${styles.r}`}
-                  defaultValue={r.amount.toFixed(2)}
-                  inputMode="decimal"
-                  disabled={processState === "confirmed"}
-                  aria-label={`Amount for ${r.description}`}
-                  onChange={(e) => {
-                    e.currentTarget.setAttribute("aria-invalid", parseAmount(e.currentTarget.value) === null ? "true" : "false");
-                  }}
-                  onBlur={(e) => {
-                    const v = parseAmount(e.currentTarget.value);
-                    if (v === null) { e.currentTarget.value = r.amount.toFixed(2); e.currentTarget.setAttribute("aria-invalid", "false"); return; }
-                    editRow(r.key, (x) => ({ ...x, amount: v }));
-                  }}
-                />
-                <span className={r.duplicate ? styles.flagDup : styles.flag}>
-                  {r.duplicate ? "Duplicate" : r.confidence === "medium" ? "Check" : "Review"}
-                </span>
-              </div>
-            ))
+                  <input
+                    className={styles.descInput}
+                    value={r.description}
+                    disabled={processState === "confirmed"}
+                    aria-label={`Description for ${r.date}`}
+                    aria-invalid={r.keep && !r.description.trim() ? true : undefined}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      editRow(r.key, (x) => ({
+                        ...x,
+                        description: v,
+                        category: suggestCategory(v, x.type),
+                      }));
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className={styles.typeBtn}
+                    disabled={processState === "confirmed"}
+                    onClick={() =>
+                      editRow(r.key, (x) => {
+                        const type = x.type === "income" ? "expenditure" : "income";
+                        return { ...x, type, category: suggestCategory(x.description, type) };
+                      })
+                    }
+                  >
+                    {r.type === "income" ? "Income" : "Spend"}
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.typeBtn}
+                    disabled={processState === "confirmed"}
+                    title="Click to cycle category"
+                    onClick={() =>
+                      editRow(r.key, (x) => ({
+                        ...x,
+                        category: nextBrainCategory(x.category || "", x.type),
+                      }))
+                    }
+                  >
+                    {brainCategoryLabel(r.category || "")}
+                  </button>
+                  <input
+                    key={`${r.key}-${r.amount}`}
+                    className={`${styles.descInput} ${styles.r}`}
+                    defaultValue={r.amount.toFixed(2)}
+                    inputMode="decimal"
+                    disabled={processState === "confirmed"}
+                    aria-label={`Amount for ${r.description}`}
+                    onChange={(e) => {
+                      e.currentTarget.setAttribute("aria-invalid", parseAmount(e.currentTarget.value) === null ? "true" : "false");
+                    }}
+                    onBlur={(e) => {
+                      const v = parseAmount(e.currentTarget.value);
+                      if (v === null) { e.currentTarget.value = r.amount.toFixed(2); e.currentTarget.setAttribute("aria-invalid", "false"); return; }
+                      editRow(r.key, (x) => ({ ...x, amount: v }));
+                    }}
+                  />
+                  <span className={r.duplicate ? styles.flagDup : styles.flag}>
+                    {r.duplicate ? "Duplicate" : r.category ? "Auto" : r.confidence === "medium" ? "Check" : "Review"}
+                  </span>
+                </div>
+              ))}
+            </div>
           ) : (
             <div className={styles.emptyExtract} role="status">
               {!file ? (
@@ -661,25 +758,25 @@ export function ImportPanel() {
                     <div>
                       <p className={styles.emptyExtractTitle}>How import works</p>
                       <p className={styles.emptyExtractText}>
-                        Private on this device — Select → Extract → Review → Confirm. Nothing leaves this computer.
+                        Select → Extract → Review → Confirm. Kept rows land in the ledger as Needs review.
                       </p>
                     </div>
                     <ul className={styles.needList} aria-label="What you need">
                       <li>Text PDF preferred</li>
                       <li>Up to 50 MB</li>
-                      <li>No account</li>
+                      <li>JPG / PNG ok</li>
                     </ul>
                   </div>
                   <div className={styles.howGrid}>
                     <div className={styles.howCard}>
                       <span className={styles.howNum}>1</span>
                       <strong>Select</strong>
-                      <p>Drop or choose a PDF, JPG, or PNG. Stored in this browser only.</p>
+                      <p>Drop or choose a PDF, JPG, or PNG statement.</p>
                     </div>
                     <div className={styles.howCard}>
                       <span className={styles.howNum}>2</span>
                       <strong>Extract</strong>
-                      <p>pdf.js reads text on this device. No upload, no cloud OCR.</p>
+                      <p>Pull date, description, and amount lines from the file.</p>
                     </div>
                     <div className={styles.howCard}>
                       <span className={styles.howNum}>3</span>
@@ -692,11 +789,6 @@ export function ImportPanel() {
                       <p>Only kept rows reach the ledger as Needs review.</p>
                     </div>
                   </div>
-                  <ul className={styles.emptyChecklist}>
-                    <li>What: statement bytes + text pdf.js reads locally</li>
-                    <li>Where: this browser’s IndexedDB on your computer</li>
-                    <li>Leaves device: never — no upload, no analytics</li>
-                  </ul>
                 </>
               ) : (
                 <>
@@ -704,11 +796,11 @@ export function ImportPanel() {
                   <p className={styles.emptyExtractText}>
                     {processState === "ocr-pending"
                       ? extractMeta
-                        ? `Read ${extractMeta} locally — no date+amount lines matched. Nothing was invented.`
-                        : "Image OCR isn’t ready yet. PDF text extract runs on this device when you Process a PDF."
+                        ? `Read ${extractMeta} — no date+amount lines matched.`
+                        : "Image OCR isn’t ready yet. Process a text PDF for best results."
                       : processState === "extracting"
-                        ? "Extracting text on this device…"
-                        : "Process the statement when you’re ready. Extraction stays on this device for review."}
+                        ? "Extracting lines…"
+                        : "Process the statement when you’re ready, then review before confirming."}
                   </p>
                   <ul className={styles.emptyChecklist}>
                     <li>Process a text PDF for best results</li>
@@ -747,19 +839,12 @@ export function ImportPanel() {
           })}
         </ol>
 
-        <h2 className={styles.h}>Privacy</h2>
+        <h2 className={styles.h}>Tips</h2>
         <ul className={styles.facts}>
+          <li>Text PDFs extract more cleanly than scans</li>
+          <li>Duplicates stay unchecked by default</li>
           <li>
-            <strong>What:</strong> your statement file and any text pdf.js reads from it.
-          </li>
-          <li>
-            <strong>Where:</strong> this browser’s IndexedDB on your computer only.
-          </li>
-          <li>
-            <strong>Leaves device:</strong> never — no upload, no cloud OCR, no analytics.
-          </li>
-          <li>
-            Uncertain rows stay <span className={styles.pill}>Needs review</span> after confirm.
+            Confirmed rows land as <span className={styles.pill}>Needs review</span>
           </li>
         </ul>
 
@@ -769,7 +854,7 @@ export function ImportPanel() {
             checked={keep}
             onChange={(e) => void onKeepChange(e.target.checked)}
           />
-          Keep original statement file on this computer
+          Keep original statement file
         </label>
 
         <button
@@ -799,8 +884,7 @@ export function ImportPanel() {
             : `Confirm ${keptCount || ""} to ledger`.replace(/\s+/g, " ").trim()}
         </button>
         <p className={styles.kbd}>
-          <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>Enter</kbd> processes, then confirms · <kbd>Esc</kbd> cancels.
-          Invalid dates or amounts revert on blur.
+          <kbd>⌘</kbd>/<kbd>Ctrl</kbd>+<kbd>Enter</kbd> · <kbd>Esc</kbd>
         </p>
       </aside>
 
@@ -825,7 +909,7 @@ export function ImportPanel() {
             </h2>
             <p className={styles.confirmBody}>
               Add <strong className={styles.mono}>{keptCount}</strong> kept row
-              {keptCount === 1 ? "" : "s"} to the ledger on this device
+              {keptCount === 1 ? "" : "s"} to the ledger
               {dupCount ? (
                 <>
                   {" "}
@@ -833,7 +917,7 @@ export function ImportPanel() {
                   {dupCount === 1 ? "" : "s"} stay unchecked)
                 </>
               ) : null}
-              . Rows land as Needs review with empty category. Nothing is uploaded.
+              . Auto-fills Supplies, Vehicle, Advertising, Insurance, Phone/Net, Other for tax.
             </p>
             <div className={styles.confirmActions}>
               <button

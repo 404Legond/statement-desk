@@ -19,22 +19,33 @@ body {
   color: var(--sd-ink);
   background: var(--sd-bg);
   -webkit-font-smoothing: antialiased;
-  line-height: 1.45;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  line-height: var(--sd-leading);
   font-variant-numeric: tabular-nums;
+  font-feature-settings: "kern" 1, "calt" 1, "tnum" 1, "liga" 1;
 }
 
 button,
 input,
-select {
+select,
+textarea {
   font: inherit;
 }
 
 button {
   cursor: pointer;
+  transition:
+    background-color var(--sd-duration) var(--sd-ease),
+    border-color var(--sd-duration) var(--sd-ease),
+    color var(--sd-duration) var(--sd-ease),
+    box-shadow var(--sd-duration) var(--sd-ease),
+    transform var(--sd-duration) var(--sd-ease);
 }
 
 a {
   color: var(--sd-link);
+  transition: color var(--sd-duration-fast) var(--sd-ease);
 }
 
 a:hover {
@@ -77,6 +88,31 @@ td.num,
 .amount {
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum" 1;
+}
+
+/* Quiet scrollbars on the canvas */
+main,
+.tableWrap {
+  scrollbar-width: thin;
+  scrollbar-color: #c7c9cc transparent;
+}
+main::-webkit-scrollbar,
+.tableWrap::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+main::-webkit-scrollbar-thumb,
+.tableWrap::-webkit-scrollbar-thumb {
+  background: #c7c9cc;
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+main::-webkit-scrollbar-thumb:hover,
+.tableWrap::-webkit-scrollbar-thumb:hover {
+  background: #a9abb0;
+  border: 2px solid transparent;
+  background-clip: padding-box;
 }
 
 @media (prefers-reduced-motion: reduce) {
