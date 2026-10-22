@@ -441,63 +441,133 @@ export function ExportPanel() {
 
           {taxView === "annual" ? (
             <div className={styles.taxPreview}>
-              <p className={styles.taxTitle}>{taxStatement.title}</p>
+              <p className={styles.taxTitle}>Income and Expenditure Statement</p>
+              <p className={styles.taxYearLine}>Tax Year {taxYear}</p>
               <ul className={styles.taxLines} aria-label={taxStatement.title}>
-                {taxStatement.lines.map((line) => {
-                  const isTotal = line.kind === "total" || line.kind === "net";
-                  const custom = worksheet.customLines.some((c) => c.id === line.id);
-                  return (
-                    <li
-                      key={line.id}
-                      className={isTotal ? styles.taxLineStrong : styles.taxLine}
-                    >
-                      <span className={styles.taxLabel}>
-                        {line.label}
-                        {line.edited ? <em className={styles.editedTag}>Edited</em> : null}
-                        {custom ? (
+                <li className={styles.taxSection} aria-hidden="true">
+                  <span>Income</span>
+                </li>
+                {taxStatement.lines
+                  .filter((l) => l.kind === "income")
+                  .map((line) => {
+                    const custom = worksheet.customLines.some((c) => c.id === line.id);
+                    return (
+                      <li key={line.id} className={styles.taxLine}>
+                        <span className={styles.taxLabel}>
+                          {line.label}
+                          {line.edited ? <em className={styles.editedTag}>Edited</em> : null}
+                          {custom ? (
+                            <button
+                              type="button"
+                              className={styles.removeLine}
+                              aria-label={`Remove ${line.label}`}
+                              onClick={() => removeCustomLine(line.id)}
+                            >
+                              Remove
+                            </button>
+                          ) : null}
+                        </span>
+                        {editingId === line.id ? (
+                          <input
+                            className={styles.taxInput}
+                            value={draft}
+                            autoFocus
+                            data-line-id={line.id}
+                            aria-label={`Amount for ${line.label}`}
+                            onFocus={(e) => e.currentTarget.select()}
+                            onChange={(e) => setDraft(e.target.value)}
+                            onBlur={() => commitEdit(line.id)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                commitEdit(line.id);
+                              }
+                              if (e.key === "Escape") setEditingId(null);
+                            }}
+                          />
+                        ) : (
                           <button
                             type="button"
-                            className={styles.removeLine}
-                            aria-label={`Remove ${line.label}`}
-                            onClick={() => removeCustomLine(line.id)}
+                            className={styles.taxAmountBtn}
+                            data-line-id={line.id}
+                            onClick={() => beginEdit(line.id, line.cents)}
                           >
-                            Remove
+                            <span className={styles.mono}>{formatTaxMoney(line.cents)}</span>
                           </button>
-                        ) : null}
-                      </span>
-                      {isTotal ? (
-                        <span className={styles.mono}>{formatTaxMoney(line.cents)}</span>
-                      ) : editingId === line.id ? (
-                        <input
-                          className={styles.taxInput}
-                          value={draft}
-                          autoFocus
-                          data-line-id={line.id}
-                          aria-label={`Amount for ${line.label}`}
-                          onFocus={(e) => e.currentTarget.select()}
-                          onChange={(e) => setDraft(e.target.value)}
-                          onBlur={() => commitEdit(line.id)}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") {
-                              e.preventDefault();
-                              commitEdit(line.id);
-                            }
-                            if (e.key === "Escape") setEditingId(null);
-                          }}
-                        />
-                      ) : (
-                        <button
-                          type="button"
-                          className={styles.taxAmountBtn}
-                          data-line-id={line.id}
-                          onClick={() => beginEdit(line.id, line.cents)}
-                        >
-                          <span className={styles.mono}>{formatTaxMoney(line.cents)}</span>
-                        </button>
-                      )}
+                        )}
+                      </li>
+                    );
+                  })}
+                <li className={styles.taxLineStrong}>
+                  <span className={styles.taxLabel}>Total income</span>
+                  <span className={styles.mono}>{formatTaxMoney(taxStatement.incomeCents)}</span>
+                </li>
+
+                <li className={styles.taxSection} aria-hidden="true">
+                  <span>Expenses</span>
+                </li>
+                {taxStatement.lines
+                  .filter((l) => l.kind === "expense")
+                  .map((line) => {
+                    const custom = worksheet.customLines.some((c) => c.id === line.id);
+                    return (
+                      <li key={line.id} className={styles.taxLine}>
+                        <span className={styles.taxLabel}>
+                          {line.label}
+                          {line.edited ? <em className={styles.editedTag}>Edited</em> : null}
+                          {custom ? (
+                            <button
+                              type="button"
+                              className={styles.removeLine}
+                              aria-label={`Remove ${line.label}`}
+                              onClick={() => removeCustomLine(line.id)}
+                            >
+                              Remove
+                            </button>
+                          ) : null}
+                        </span>
+                        {editingId === line.id ? (
+                          <input
+                            className={styles.taxInput}
+                            value={draft}
+                            autoFocus
+                            data-line-id={line.id}
+                            aria-label={`Amount for ${line.label}`}
+                            onFocus={(e) => e.currentTarget.select()}
+                            onChange={(e) => setDraft(e.target.value)}
+                            onBlur={() => commitEdit(line.id)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                commitEdit(line.id);
+                              }
+                              if (e.key === "Escape") setEditingId(null);
+                            }}
+                          />
+                        ) : (
+                          <button
+                            type="button"
+                            className={styles.taxAmountBtn}
+                            data-line-id={line.id}
+                            onClick={() => beginEdit(line.id, line.cents)}
+                          >
+                            <span className={styles.mono}>{formatTaxMoney(line.cents)}</span>
+                          </button>
+                        )}
+                      </li>
+                    );
+                  })}
+                {taxStatement.lines
+                  .filter((l) => l.kind === "total" || l.kind === "net")
+                  .map((line) => (
+                    <li
+                      key={line.id}
+                      className={line.kind === "net" ? styles.taxLineNet : styles.taxLineStrong}
+                    >
+                      <span className={styles.taxLabel}>{line.label}</span>
+                      <span className={styles.mono}>{formatTaxMoney(line.cents)}</span>
                     </li>
-                  );
-                })}
+                  ))}
               </ul>
             </div>
           ) : (

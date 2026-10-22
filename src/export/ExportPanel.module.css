@@ -218,11 +218,17 @@
   padding: 20px 22px 10px;
 }
 .taxTitle {
-  margin: 0 0 12px;
-  font-size: 14px;
-  font-weight: 700;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 750;
   letter-spacing: -0.02em;
-  color: var(--sd-ink-secondary);
+  color: var(--sd-navy, #212326);
+}
+.taxYearLine {
+  margin: 2px 0 14px;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--sd-ink-muted);
 }
 .taxLines {
   list-style: none;
@@ -232,14 +238,30 @@
   flex-direction: column;
   gap: 0;
 }
+.taxSection {
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  margin: 10px -8px 4px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: #1f3a5f;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.taxSection:first-child { margin-top: 0; }
 .taxLine,
-.taxLineStrong {
+.taxLineStrong,
+.taxLineNet {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(120px, auto);
   gap: 16px;
   align-items: center;
   min-height: 40px;
-  padding: 4px 8px;
+  padding: 4px 8px 4px 18px;
   margin: 0 -8px;
   border-bottom: 1px solid #eef0f3;
   border-radius: 8px;
@@ -252,12 +274,20 @@
 .taxLineStrong {
   font-weight: 700;
   border-bottom-color: transparent;
-  margin-top: 6px;
-  background: #f7f8fa;
+  margin-top: 4px;
+  padding-left: 8px;
+  background: #f4f5f8;
 }
-.taxLineStrong + .taxLineStrong {
-  margin-top: 0;
-  border-top: 1px solid var(--sd-border);
+.taxLineNet {
+  font-weight: 750;
+  margin-top: 2px;
+  padding-left: 8px;
+  border-bottom-color: transparent;
+  background: #eef8eb;
+  color: #1e7a14;
+}
+.taxLineStrong + .taxLineNet {
+  border-top: 1px solid #d7e8d3;
   border-radius: 0 0 8px 8px;
 }
 .taxLabel {

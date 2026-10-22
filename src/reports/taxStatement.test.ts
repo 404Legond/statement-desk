@@ -30,7 +30,10 @@ describe("tax statement", () => {
   it("matches the guideline layout including intermittent and discretionary", () => {
     const stmt = buildTaxStatement([], 2025);
     const preview = formatTaxStatementPreview(stmt);
-    expect(preview).toContain("Income and Expenditure Statement — Tax Year 2025");
+    expect(preview).toContain("Income and Expenditure Statement");
+    expect(preview).toContain("Tax Year 2025");
+    expect(preview).toContain("INCOME");
+    expect(preview).toContain("EXPENSES");
     expect(preview).toContain("Income: $0.00");
     expect(preview).toContain("Supplies and materials: $0.00");
     expect(preview).toContain("Intermittent expenses: $0.00");
@@ -153,7 +156,12 @@ describe("tax statement", () => {
     });
     const text = new TextDecoder().decode(bytes);
     expect(text).toContain("sheet1.xml");
+    expect(text).toContain("styles.xml");
+    expect(text).toContain("INCOME");
+    expect(text).toContain("EXPENSES");
     expect(text).toContain("Edited");
+    expect(text).toContain("#,##0.00");
+    expect(text).toContain("numFmtId=\"164\"");
     const { filename, statement } = buildTaxStatementExport(rows, 2025, DEFAULT_CATEGORIES, {
       overrides: { income: 15000 },
     });
