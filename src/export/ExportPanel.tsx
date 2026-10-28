@@ -38,7 +38,11 @@ const MENU: {
     detail: "Flat ledger · date, description, amount, type, category",
     primary: true,
   },
-  { format: "xlsx", label: "XLSX", detail: "Excel workbook · single Ledger sheet · includes category" },
+  {
+    format: "xlsx",
+    label: "XLSX",
+    detail: "By category (Vehicle, Advertising, …) then Ledger rows",
+  },
   {
     format: "pdf",
     label: "PDF summary",

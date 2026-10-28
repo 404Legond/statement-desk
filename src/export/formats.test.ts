@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { Transaction } from "../types";
-import { buildPdfSummaryLines, toCsv, toQuickBooksCsv, toXlsx } from "./formats";
+import {
+  buildPdfSummaryLines,
+  categoryLabel,
+  spendByTaxCategory,
+  toCsv,
+  toQuickBooksCsv,
+  toXlsx,
+} from "./formats";
 
 function tx(
   partial: Partial<Transaction> & Pick<Transaction, "id" | "date" | "description" | "amount" | "type">,
@@ -58,15 +65,40 @@ describe("ledger export formats", () => {
     }),
   ];
 
-  it("CSV and XLSX write a Category column (no collapse)", () => {
+  it("CSV and XLSX keep readable category labels (no collapse)", () => {
+    expect(categoryLabel("vehicle-business-mileage")).toBe("Vehicle / business mileage");
     const csv = toCsv(rows);
     expect(csv).toContain("Category");
-    expect(csv).toContain("vehicle-business-mileage");
-    expect(csv).toContain("advertising");
+    expect(csv).toContain("Vehicle / business mileage");
+    expect(csv).toContain("Advertising");
     const xlsx = toXlsx(rows);
     const text = new TextDecoder().decode(xlsx);
-    expect(text).toContain("Category");
-    expect(text).toContain("advertising");
+    expect(text).toContain("By category");
+    expect(text).toContain("EXPENSES");
+    expect(text).toContain("Vehicle / business mileage");
+    expect(text).toContain("Advertising");
+    expect(text).toContain("Insurance and licenses");
+    expect(text).toContain("Phone and internet (business portion)");
+    expect(text).toContain("Total expenses");
+    expect(text).toContain("Ledger");
+  });
+
+  it("spendByTaxCategory lists guideline lines before any total helper", () => {
+    const cats = spendByTaxCategory(rows);
+    expect(cats.map((c) => c.label)).toEqual([
+      "Supplies and materials",
+      "Vehicle / business mileage",
+      "Advertising",
+      "Insurance and licenses",
+      "Phone and internet (business portion)",
+      "Intermittent expenses",
+      "Discretionary expenses",
+      "Other business expenses",
+    ]);
+    expect(cats.find((c) => c.id === "vehicle-business-mileage")?.amount).toBe(40);
+    expect(cats.find((c) => c.id === "advertising")?.amount).toBe(100);
+    expect(cats.find((c) => c.id === "insurance-and-licenses")?.amount).toBe(80);
+    expect(cats.find((c) => c.id === "phone-and-internet")?.amount).toBe(50);
   });
 
   it("QuickBooks CSV omits Category by design", () => {
@@ -90,8 +122,8 @@ describe("ledger export formats", () => {
     expect(vehicleIdx).toBeGreaterThan(catIdx);
     expect(totalIdx).toBeGreaterThan(vehicleIdx);
 
-    // Transaction dump keeps the ledger category tag (may be truncated for width).
-    expect(joined).toMatch(/\[vehicle-business-mile/);
-    expect(joined).toMatch(/\[advertising\]/);
+    // Transaction dump keeps a readable category tag (may be truncated for width).
+    expect(joined).toMatch(/\[Vehicle \/ business m/);
+    expect(joined).toMatch(/\[Advertising\]/);
   });
 });
