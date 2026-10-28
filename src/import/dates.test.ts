@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { detectDateOrder, isValidIsoDate, parseDateToken } from "./dates";
+import { detectDateOrder, findDateToken, isValidIsoDate, parseDateToken } from "./dates";
 
 describe("dates", () => {
   it("rejects impossible calendar days without timezone rollover", () => {
@@ -21,5 +21,11 @@ describe("dates", () => {
     expect(parseDateToken("05/03/2025", "mdy")).toBe("2025-05-03");
     expect(detectDateOrder(["01/15/2025"]).order).toBe("mdy");
     expect(parseDateToken("99/01/01")).toBeNull();
+  });
+
+  it("does not treat a Bank of America phone line or a money amount as a date", () => {
+    const line = "1.888.BUSINESS (1.888.287.4637) fee 16.00 on 01/15/25";
+    expect(findDateToken(line)?.raw).toBe("01/15/25");
+    expect(detectDateOrder(["01/15/25", "02/03/25", "16.00", "8.68"]).conflict).toBe(false);
   });
 });
