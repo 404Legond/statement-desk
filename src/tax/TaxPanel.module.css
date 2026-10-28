@@ -1,0 +1,28 @@
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.primary, .btn, .rowActions button, .period select, .period input {
+  font: inherit; font-size: 13px; height: 32px;
+  border-radius: 999px; border: 1px solid var(--sd-border-strong); background: #fff; color: var(--sd-ink);
+  padding: 0 12px;
+}
+.primary { background: var(--sd-accent); border-color: var(--sd-accent); color: #fff; font-weight: 600; cursor: pointer; }
+.btn, .rowActions button { cursor: pointer; }
+.primary:disabled, .btn:disabled, .rowActions button:disabled { opacity: 0.45; cursor: default; }
+.period { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+.period label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--sd-ink-secondary); }
+.period select, .period input { border-radius: 8px; }
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.stat { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; background: var(--sd-bg); border-radius: 8px; }
+.stat span { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--sd-ink-muted); }
+.stat strong { font-size: 16px; font-variant-numeric: tabular-nums; }
+.warn { margin: 0; padding: 8px 10px; background: var(--sd-warn-bg); border-radius: 8px; color: var(--sd-ink); font-size: 13px; }
+.note { margin: 0; font-size: 13px; color: var(--sd-ink-secondary); }
+.tableWrap { overflow: auto; }
+.table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.table th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--sd-ink-muted); padding: 6px 8px; border-bottom: 1px solid var(--sd-border); }
+.table td { padding: 6px 8px; border-bottom: 1px solid var(--sd-surface-muted); }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+.queue { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.queue li { display: flex; flex-direction: column; gap: 6px; padding-bottom: 8px; border-bottom: 1px solid var(--sd-border); }
+.queue strong { display: block; font-size: 13px; }
+.queue span { display: block; font-size: 12px; color: var(--sd-ink-secondary); }
+.rowActions { display: flex; gap: 6px; }

@@ -1,5 +1,9 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
-import type { AppMeta, Rule, Category, Transaction } from "../types";
+import { DEFAULT_CATEGORIES } from "../categories/defaults";
+import { calendarDate, isValidIsoDate } from "../import/dates";
+import { amountCentsOf, centsToNumber, formatCents, readCents } from "../money";
+import type { AppMeta, AuditEntry, Category, Rule, Transaction, TransactionType } from "../types";
+import { isLegacyPlaceholderStub } from "./realData";
 
 export type StoredStatement = {
   id: string;
@@ -10,11 +14,9 @@ export type StoredStatement = {
   blob?: Blob;
   createdAt: string;
 };
-import { DEFAULT_CATEGORIES } from "../categories/defaults";
-import { isBlankOrphanTransaction } from "./realData";
-
 const DB_NAME = "statement-desk";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
+const AUDIT_CAP = 2000;
 
 interface StatementDeskDB extends DBSchema {
   transactions: {
@@ -38,6 +40,10 @@ interface StatementDeskDB extends DBSchema {
     key: string;
     value: StoredStatement;
   };
+  audit: {
+    key: string;
+    value: AuditEntry;
+  };
 }
 
 let dbPromise: Promise<IDBPDatabase<StatementDeskDB>> | null = null;
@@ -45,14 +51,19 @@ let dbPromise: Promise<IDBPDatabase<StatementDeskDB>> | null = null;
 export function getDb() {
   if (!dbPromise) {
     dbPromise = openDB<StatementDeskDB>(DB_NAME, DB_VERSION, {
-      upgrade(db) {
-        const tx = db.createObjectStore("transactions", { keyPath: "id" });
-        tx.createIndex("by-type", "type");
-        tx.createIndex("by-date", "date");
-        db.createObjectStore("categories", { keyPath: "id" });
-        db.createObjectStore("rules", { keyPath: "id" });
-        db.createObjectStore("meta", { keyPath: "key" });
-        db.createObjectStore("statements", { keyPath: "id" });
+      upgrade(db, oldVersion) {
+        if (oldVersion < 1) {
+          const tx = db.createObjectStore("transactions", { keyPath: "id" });
+          tx.createIndex("by-type", "type");
+          tx.createIndex("by-date", "date");
+          db.createObjectStore("categories", { keyPath: "id" });
+          db.createObjectStore("rules", { keyPath: "id" });
+          db.createObjectStore("meta", { keyPath: "key" });
+          db.createObjectStore("statements", { keyPath: "id" });
+        }
+        if (oldVersion < 2 && !db.objectStoreNames.contains("audit")) {
+          db.createObjectStore("audit", { keyPath: "id" });
+        }
       },
     });
   }
@@ -77,17 +88,188 @@ export async function ensureSeeded(): Promise<void> {
       lastSavedAt: null,
     } as AppMeta & { key: string });
   }
+  await neutralizePresetTaxDefaults();
+}
+
+export function normalizeTransaction(t: Transaction): Transaction {
+  const read = readCents(t);
+  const date = typeof t.date === "string" ? calendarDate(t.date) : t.date;
+  return {
+    ...t,
+    date,
+    amountCents: read.cents,
+    amount: centsToNumber(read.cents),
+    needsReview: t.needsReview || read.unreadable,
+  };
+}
+
+const BUILTIN_IDS = new Set([
+  "paycheck", "deposit", "refund", "food", "groceries", "rent", "utilities",
+  "subscriptions", "transportation", "shopping", "entertainment", "fees", "transfers",
+]);
+
+/** Drop the old business-deductible presets so rows stay unspecified until the user marks them. */
+export async function neutralizePresetTaxDefaults(): Promise<void> {
+  const db = await getDb();
+  const flag = await db.get("meta", "tax-defaults-v3");
+  if (flag) return;
+  const cats = await db.getAll("categories");
+  const tx = db.transaction("categories", "readwrite");
+  for (const cat of cats) {
+    if (!BUILTIN_IDS.has(cat.id)) continue;
+    const next: Category = { ...cat };
+    delete next.defaultTreatment;
+    delete next.deductible;
+    if (cat.id === "transfers") next.taxLine = "transfer";
+    else delete next.taxLine;
+    await tx.store.put(next);
+  }
+  await tx.done;
+  await db.put("meta", { key: "tax-defaults-v3", value: true });
+}
+
+/** Rewrite category display names to ids and strip time from dates. */
+export async function migrateLegacyTransactions(): Promise<number> {
+  const db = await getDb();
+  const [cats, rows] = await Promise.all([db.getAll("categories"), db.getAll("transactions")]);
+  const byName = new Map(cats.map((c) => [c.name.toLowerCase(), c.id]));
+  const changed: Transaction[] = [];
+  for (const row of rows) {
+    let category = row.category;
+    if (category && !cats.some((c) => c.id === category)) {
+      const id = byName.get(category.toLowerCase());
+      if (id) category = id;
+    }
+    const date = typeof row.date === "string" ? calendarDate(row.date) : row.date;
+    if (category !== row.category || date !== row.date) {
+      changed.push(normalizeTransaction({ ...row, category, date }));
+    }
+  }
+  if (!changed.length) return 0;
+  const tx = db.transaction("transactions", "readwrite");
+  await Promise.all([...changed.map((row) => tx.store.put(row)), tx.done]);
+  return changed.length;
+}
+
+const TOMBSTONE_KEY = "deleted-import-keys";
+
+export async function listDeletedImportKeys(): Promise<string[]> {
+  const row = (await (await getDb()).get("meta", TOMBSTONE_KEY)) as { value?: unknown } | undefined;
+  return Array.isArray(row?.value) ? row.value.filter((k): k is string => typeof k === "string") : [];
+}
+
+export async function rememberDeletedImportKeys(keys: readonly string[]): Promise<void> {
+  const fresh = keys.filter(Boolean);
+  if (!fresh.length) return;
+  const db = await getDb();
+  const existing = await listDeletedImportKeys();
+  const merged = [...new Set([...existing, ...fresh])].slice(-5000);
+  await db.put("meta", { key: TOMBSTONE_KEY, value: merged });
+}
+
+export function clearBrowserSettings(): void {
+  try {
+    const drop: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key && (key.startsWith("sd.") || key.startsWith("sd-"))) drop.push(key);
+    }
+    for (const key of drop) localStorage.removeItem(key);
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+const TYPES = new Set<TransactionType>(["income", "expenditure"]);
+
+export function validateBackupData(data: BackupData): string[] {
+  const problems: string[] = [];
+  if (!isBackup(data)) {
+    problems.push("Not a Statement Desk backup");
+    return problems;
+  }
+  data.transactions.forEach((row, index) => {
+    const label = `Transaction ${index + 1}`;
+    if (!row || typeof row !== "object") {
+      problems.push(`${label} is missing`);
+      return;
+    }
+    if (typeof row.id !== "string" || !row.id) problems.push(`${label} has no id`);
+    if (!TYPES.has(row.type)) problems.push(`${label} has type “${String(row.type)}”`);
+    const day = typeof row.date === "string" ? calendarDate(row.date) : "";
+    if (!isValidIsoDate(day)) problems.push(`${label} has date “${String(row.date)}”`);
+    if (readCents(row).unreadable) problems.push(`${label} has amount “${String(row.amount ?? row.amountCents)}”`);
+  });
+  data.categories.forEach((cat, index) => {
+    if (!cat || typeof cat.id !== "string" || !cat.id || typeof cat.name !== "string") {
+      problems.push(`Category ${index + 1} is incomplete`);
+    }
+  });
+  data.rules.forEach((rule, index) => {
+    if (!rule || typeof rule.id !== "string" || typeof rule.pattern !== "string") {
+      problems.push(`Rule ${index + 1} is incomplete`);
+    }
+  });
+  return problems;
+}
+
+function diffSummary(prev: Transaction | undefined, next: Transaction): string | null {
+  if (!prev) {
+    return `Added ${next.type} ${formatCents(amountCentsOf(next))} ${next.description || "(blank)"} on ${next.date}`;
+  }
+  const changes: string[] = [];
+  if (prev.date !== next.date) changes.push(`date ${prev.date} → ${next.date}`);
+  if (prev.description !== next.description) changes.push("description");
+  if (amountCentsOf(prev) !== amountCentsOf(next)) {
+    changes.push(`amount ${formatCents(amountCentsOf(prev))} → ${formatCents(amountCentsOf(next))}`);
+  }
+  if (prev.type !== next.type) changes.push(`type ${prev.type} → ${next.type}`);
+  if (prev.category !== next.category) changes.push("category");
+  if ((prev.account ?? "") !== (next.account ?? "")) changes.push("account");
+  if (prev.needsReview !== next.needsReview) changes.push(next.needsReview ? "flagged for review" : "cleared review");
+  if ((prev.taxTreatment ?? "") !== (next.taxTreatment ?? "")) changes.push(`treatment ${next.taxTreatment ?? "unspecified"}`);
+  if (prev.deductible !== next.deductible) changes.push(next.deductible ? "marked deductible" : "deductible flag changed");
+  if (!changes.length) return null;
+  return `Updated ${next.date} ${next.description || "(blank)"}: ${changes.join(", ")}`;
+}
+
+async function appendAudit(entry: Omit<AuditEntry, "id" | "at">): Promise<void> {
+  const db = await getDb();
+  const row: AuditEntry = {
+    id: crypto.randomUUID(),
+    at: new Date().toISOString(),
+    action: entry.action,
+    transactionId: entry.transactionId,
+    summary: entry.summary.slice(0, 500),
+  };
+  await db.put("audit", row);
+  const count = await db.count("audit");
+  if (count <= AUDIT_CAP) return;
+  const all = await db.getAll("audit");
+  all.sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id));
+  const extra = all.slice(0, count - AUDIT_CAP);
+  const del = db.transaction("audit", "readwrite");
+  await Promise.all([...extra.map((e) => del.store.delete(e.id)), del.done]);
+}
+
+export async function recordAudit(entry: Omit<AuditEntry, "id" | "at">): Promise<void> {
+  await appendAudit(entry);
+}
+
+export async function listAudit(): Promise<AuditEntry[]> {
+  const db = await getDb();
+  const all = await db.getAll("audit");
+  return all.sort((a, b) => b.at.localeCompare(a.at) || b.id.localeCompare(a.id));
 }
 
 export async function listTransactions(): Promise<Transaction[]> {
   const db = await getDb();
-  return db.getAll("transactions");
+  const rows = await db.getAll("transactions");
+  return rows.map(normalizeTransaction);
 }
 
 export async function putTransaction(t: Transaction): Promise<void> {
-  const db = await getDb();
-  await db.put("transactions", t);
-  await touchSaved();
+  await saveTransaction(t);
 }
 
 export async function touchSaved(): Promise<string> {
@@ -121,6 +303,7 @@ export async function eraseAllData(): Promise<void> {
     "rules",
     "meta",
     "statements",
+    "audit",
   ] as const;
   const tx = db.transaction([...stores], "readwrite");
   await Promise.all([
@@ -130,17 +313,50 @@ export async function eraseAllData(): Promise<void> {
   db.close(); // don't leak the old connection
   dbPromise = null;
   await ensureSeeded();
+  clearBrowserSettings();
+  await appendAudit({ action: "erase", summary: "Erased all local Statement Desk data" });
 }
 
 export async function deleteTransaction(id: string): Promise<string> {
   const db = await getDb();
+  const prev = await db.get("transactions", id);
   await db.delete("transactions", id);
+  if (prev) {
+    if (prev.importKey) await rememberDeletedImportKeys([prev.importKey]);
+    await appendAudit({
+      action: "delete",
+      transactionId: id,
+      summary: `Deleted ${prev.date} ${prev.description || "(blank)"} ${formatCents(amountCentsOf(prev))}`,
+    });
+  }
+  return touchSaved();
+}
+
+export async function deleteTransactions(ids: readonly string[]): Promise<string> {
+  if (!ids.length) return touchSaved();
+  const db = await getDb();
+  const tx = db.transaction("transactions", "readwrite");
+  const existing = await Promise.all(ids.map((id) => tx.store.get(id)));
+  await Promise.all([...ids.map((id) => tx.store.delete(id)), tx.done]);
+  await rememberDeletedImportKeys(existing.flatMap((row) => (row?.importKey ? [row.importKey] : [])));
+  const n = existing.filter(Boolean).length;
+  if (n) await appendAudit({ action: "delete", summary: `Deleted ${n} transaction${n === 1 ? "" : "s"}` });
   return touchSaved();
 }
 
 export async function saveTransaction(t: Transaction): Promise<string> {
   const db = await getDb();
-  await db.put("transactions", t);
+  const next = normalizeTransaction(t);
+  const prev = await db.get("transactions", next.id);
+  await db.put("transactions", next);
+  const summary = diffSummary(prev ? normalizeTransaction(prev) : undefined, next);
+  if (summary) {
+    await appendAudit({
+      action: prev ? "update" : "create",
+      transactionId: next.id,
+      summary,
+    });
+  }
   return touchSaved();
 }
 
@@ -160,7 +376,7 @@ export async function clearDemoTransactions(
   const all = await db.getAll("transactions");
   const legacy = all.filter((t) => t.demo);
   const blanks = all.filter(
-    (t) => !t.demo && isBlankOrphanTransaction(t),
+    (t) => !t.demo && isLegacyPlaceholderStub(t),
   );
   const toDelete = [...legacy, ...blanks];
   if (toDelete.length === 0) {
@@ -181,7 +397,7 @@ export async function clearDemoTransactions(
 /** Pure selection used by cleanup — exported for unit tests. */
 export function selectStartupCleanupTargets(all: Transaction[]): StartupCleanupResult & { ids: string[] } {
   const legacy = all.filter((t) => t.demo);
-  const blanks = all.filter((t) => !t.demo && isBlankOrphanTransaction(t));
+  const blanks = all.filter((t) => !t.demo && isLegacyPlaceholderStub(t));
   return {
     demoRemoved: legacy.length,
     blanksRemoved: blanks.length,
@@ -227,10 +443,11 @@ export async function updateStatementRetained(id: string, retained: boolean): Pr
 }
 
 /** Insert-or-update many rows in one IndexedDB transaction (import commit, bulk edit). */
-export async function upsertTransactions(rows: Transaction[]): Promise<string> {
+export async function upsertTransactions(rows: Transaction[], auditSummary?: string): Promise<string> {
   const db = await getDb();
   const tx = db.transaction("transactions", "readwrite");
-  await Promise.all([...rows.map((r) => tx.store.put(r)), tx.done]);
+  await Promise.all([...rows.map((r) => tx.store.put(normalizeTransaction(r))), tx.done]);
+  if (auditSummary) await appendAudit({ action: "import", summary: auditSummary });
   return touchSaved();
 }
 
@@ -257,31 +474,66 @@ export async function setKeepOriginals(on: boolean): Promise<void> {
 
 export const BACKUP_FORMAT = "statement-desk-data";
 export type BackupData = {
-  format: typeof BACKUP_FORMAT; v: 1; exportedAt: string;
-  transactions: Transaction[]; categories: Category[]; rules: Rule[];
+  format: typeof BACKUP_FORMAT;
+  v: 1 | 2;
+  exportedAt: string;
+  transactions: Transaction[];
+  categories: Category[];
+  rules: Rule[];
+  audit?: AuditEntry[];
 };
+
+function isBackup(data: BackupData): boolean {
+  return data?.format === BACKUP_FORMAT
+    && (data.v === 1 || data.v === 2)
+    && Array.isArray(data.transactions)
+    && Array.isArray(data.categories)
+    && Array.isArray(data.rules);
+}
 
 /** Plain JSON snapshot of the user's data (no statement blobs). Wrap with encryptBackup to protect it. */
 export async function exportBackupData(): Promise<BackupData> {
   const db = await getDb();
-  const [transactions, categories, rules] = await Promise.all([
-    db.getAll("transactions"), db.getAll("categories"), db.getAll("rules")]);
-  return { format: BACKUP_FORMAT, v: 1, exportedAt: new Date().toISOString(), transactions, categories, rules };
+  const [transactions, categories, rules, audit] = await Promise.all([
+    db.getAll("transactions"), db.getAll("categories"), db.getAll("rules"), db.getAll("audit")]);
+  return {
+    format: BACKUP_FORMAT,
+    v: 2,
+    exportedAt: new Date().toISOString(),
+    transactions: transactions.map(normalizeTransaction),
+    categories,
+    rules,
+    audit,
+  };
 }
 
 /** Restore a snapshot, replacing current rows atomically. Validates shape before touching data. */
 export async function importBackupData(data: BackupData): Promise<string> {
-  if (data?.format !== BACKUP_FORMAT || data.v !== 1 || !Array.isArray(data.transactions)
-      || !Array.isArray(data.categories) || !Array.isArray(data.rules)) {
-    throw new Error("Not a Statement Desk backup");
-  }
+  const problems = validateBackupData(data);
+  if (problems.length) throw new Error(problems.slice(0, 8).join("; "));
+  const normalized = data.transactions.map((row) => normalizeTransaction({ ...row, date: calendarDate(row.date) }));
   const db = await getDb();
-  const tx = db.transaction(["transactions", "categories", "rules"], "readwrite");
-  const ops: Promise<unknown>[] = [];
-  for (const s of ["transactions", "categories", "rules"] as const) ops.push(tx.objectStore(s).clear());
-  for (const r of data.transactions) ops.push(tx.objectStore("transactions").put(r));
-  for (const r of data.categories) ops.push(tx.objectStore("categories").put(r));
-  for (const r of data.rules) ops.push(tx.objectStore("rules").put(r));
-  await Promise.all([...ops, tx.done]);
+  const referenced = new Set(normalized.map((row) => row.sourceStatementId).filter((id): id is string => Boolean(id)));
+  const statements = await db.getAll("statements");
+  const tx = db.transaction(["transactions", "categories", "rules", "statements"], "readwrite");
+  try {
+    await tx.objectStore("transactions").clear();
+    await tx.objectStore("categories").clear();
+    await tx.objectStore("rules").clear();
+    for (const row of normalized) await tx.objectStore("transactions").put(row);
+    for (const row of data.categories) await tx.objectStore("categories").put(row);
+    for (const row of data.rules) await tx.objectStore("rules").put(row);
+    for (const statement of statements) {
+      if (!referenced.has(statement.id)) await tx.objectStore("statements").delete(statement.id);
+    }
+    await tx.done;
+  } catch (error) {
+    try { tx.abort(); } catch { /* already finished */ }
+    throw error instanceof Error ? error : new Error("Restore failed. Your current data was not changed.");
+  }
+  await appendAudit({
+    action: "restore",
+    summary: `Restored backup from ${data.exportedAt} (${normalized.length} transactions)`,
+  });
   return touchSaved();
 }

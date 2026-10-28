@@ -6,7 +6,14 @@
 const ITER = 310_000;
 const FORMAT = "statement-desk-backup";
 
-const b64 = (u: Uint8Array) => btoa(String.fromCharCode(...u));
+function b64(u: Uint8Array): string {
+  let binary = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < u.length; i += chunk) {
+    binary += String.fromCharCode(...u.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
 const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
 async function deriveKey(pass: string, salt: Uint8Array) {

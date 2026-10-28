@@ -44,6 +44,20 @@ export function setCategoryKind(cats: Category[], id: string, kind: Category["ki
   return cats.map((c) => (c.id === id ? { ...c, kind } : c));
 }
 
+export function setCategoryTax(
+  cats: Category[],
+  id: string,
+  patch: Partial<Pick<Category, "taxLine" | "defaultTreatment" | "deductible">>,
+): Category[] {
+  return cats.map((c) => {
+    if (c.id !== id) return c;
+    const next: Category = { ...c, ...patch };
+    if (patch.taxLine === undefined) delete next.taxLine;
+    if (patch.defaultTreatment === undefined) delete next.defaultTreatment;
+    return next;
+  });
+}
+
 /** Deleting a category drops its rules and clears it from transactions (which then need review). */
 export function deleteCategory(
   cats: Category[],

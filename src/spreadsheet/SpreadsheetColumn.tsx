@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
-import type { Transaction, TransactionType } from "../types";
-import { formatAmount, formatDate, formatMoney } from "./format";
+import { amountCentsOf, centsToNumber, formatCents, parseToCents } from "../money";
+import type { Category, TaxTreatment, Transaction, TransactionType } from "../types";
+import { formatDate, formatMoney } from "./format";
 import { isValidDate, parseAmount, totals } from "./engine";
 import styles from "./SpreadsheetColumn.module.css";
 
@@ -12,7 +13,7 @@ type Props = {
   type: TransactionType;
   rows: Transaction[];
   sort: SortKey;
-  categories: string[];
+  categories: Category[];
   onAdd: () => void;
   onUpdate: (t: Transaction) => void;
   onDelete: (ids: string[]) => void;
@@ -24,7 +25,7 @@ type Props = {
 function sortRows(rows: Transaction[], sort: SortKey) {
   const r = [...rows];
   const [k, dir] = sort.split("-") as ["date" | "amount", "asc" | "desc"];
-  r.sort((a, b) => (k === "date" ? a.date.localeCompare(b.date) : a.amount - b.amount) * (dir === "asc" ? 1 : -1));
+  r.sort((a, b) => (k === "date" ? a.date.localeCompare(b.date) : amountCentsOf(a) - amountCentsOf(b)) * (dir === "asc" ? 1 : -1));
   return r;
 }
 
@@ -39,13 +40,18 @@ export function SpreadsheetColumn({ type, rows, sort, categories, onAdd, onUpdat
   const { income: incTotal, expenditure: expTotal } = totals(rows);
   const total = isIncome ? incTotal : expTotal;
   const sel = [...selected].filter((id) => rows.some((r) => r.id === id));
+  const markSelected = (treatment: TaxTreatment) => {
+    const stamp = new Date().toISOString();
+    rows.filter((r) => sel.includes(r.id)).forEach((r) => onUpdate({ ...r, taxTreatment: treatment, updatedAt: stamp }));
+  };
 
   const toggle = (id: string) =>
     setSelected((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
   const begin = (row: Transaction, field: Field) => {
     setEditing({ id: row.id, field });
-    setDraft(field === "amount" ? row.amount.toFixed(2) : String(row[field] ?? ""));
+    const categoryLabel = field === "category" ? (categories.find((c) => c.id === row.category)?.name ?? row.category) : "";
+    setDraft(field === "amount" ? formatCents(amountCentsOf(row), { symbol: false }) : field === "category" ? categoryLabel : String(row[field] ?? ""));
   };
 
   useEffect(() => {
@@ -75,10 +81,17 @@ export function SpreadsheetColumn({ type, rows, sort, categories, onAdd, onUpdat
     if (row) {
       const next: Transaction = { ...row, updatedAt: new Date().toISOString() };
       if (editing.field === "amount") {
-        const v = parseAmount(draft);
-        if (v !== null) next.amount = v;
+        const cents = parseToCents(draft);
+        if (cents !== null) {
+          next.amountCents = Math.abs(cents);
+          next.amount = centsToNumber(next.amountCents);
+        }
       } else if (editing.field === "date") {
         if (isValidDate(draft.trim())) next.date = draft.trim();
+      } else if (editing.field === "category") {
+        const raw = draft.trim();
+        const match = categories.find((c) => c.id === raw || c.name.toLowerCase() === raw.toLowerCase());
+        next.category = match ? match.id : raw;
       } else next[editing.field] = draft.trim();
       if (editing.field === "category" && draft.trim() && draft.trim() !== "Needs review") next.needsReview = false;
       if (JSON.stringify(next) !== JSON.stringify({ ...row, updatedAt: next.updatedAt })) onUpdate(next);
@@ -124,11 +137,13 @@ export function SpreadsheetColumn({ type, rows, sort, categories, onAdd, onUpdat
     }
     let content: ReactNode = row[field];
     if (field === "date") content = formatDate(row.date);
-    if (field === "amount") content = formatAmount(row.amount);
-    if (field === "category")
+    if (field === "amount") content = formatCents(amountCentsOf(row), { symbol: false });
+    if (field === "category") {
+      const label = categories.find((c) => c.id === row.category)?.name ?? row.category;
       content = row.needsReview && (!row.category || row.category === "Needs review")
         ? <span className={styles.reviewPill}>Needs review</span>
-        : <span className={styles.cat}>{row.category || "—"}</span>;
+        : <span className={styles.cat}>{label || "—"}{row.taxTreatment === "business" ? " · Biz" : row.taxTreatment === "personal" ? " · Personal" : ""}</span>;
+    }
     if (field === "description")
       content = (<>
         <span className={styles.descText}>{row.description || <span className={styles.placeholder}>Description</span>}</span>
@@ -155,8 +170,10 @@ export function SpreadsheetColumn({ type, rows, sort, categories, onAdd, onUpdat
               onChange={(e) => { const c = e.target.value; if (!c) return;
                 rows.filter((r) => sel.includes(r.id)).forEach((r) => onUpdate({ ...r, category: c, needsReview: false, updatedAt: new Date().toISOString() })); }}>
               <option value="">Set category…</option>
-              {categories.filter((c) => c !== "Needs review").map((c) => <option key={c}>{c}</option>)}
+              {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
+            <button type="button" className={styles.hBtn} onClick={() => markSelected("business")}>Business</button>
+            <button type="button" className={styles.hBtn} onClick={() => markSelected("personal")}>Personal</button>
             <button type="button" className={styles.hBtn} onClick={() => { onMove(sel); setSelected(new Set()); }}>
               Move to {isIncome ? "Expenditures" : "Income"}
             </button>
@@ -167,7 +184,7 @@ export function SpreadsheetColumn({ type, rows, sort, categories, onAdd, onUpdat
         </div>
       </header>
 
-      <datalist id={`cats-${type}`}>{categories.map((c) => <option key={c} value={c} />)}</datalist>
+      <datalist id={`cats-${type}`}>{categories.map((c) => <option key={c.id} value={c.name} />)}</datalist>
 
       <div className={styles.tableWrap}>
         <table className={styles.table}>

@@ -1,4 +1,4 @@
-import { getDb, touchSaved } from "../storage/db";
+import { getDb, normalizeTransaction, recordAudit, touchSaved } from "../storage/db";
 import type { Category, Rule, RuleMatchField, Transaction } from "../types";
 
 /** IndexedDB persistence for categories and rules. Rule order is kept in meta "rule-order". */
@@ -69,6 +69,12 @@ export async function saveTransactions(txs: Transaction[]): Promise<void> {
   if (!txs.length) return;
   const db = await getDb();
   const tx = db.transaction("transactions", "readwrite");
-  await Promise.all([...txs.map((t) => tx.store.put(t)), tx.done]);
+  await Promise.all([...txs.map((t) => tx.store.put(normalizeTransaction(t))), tx.done]);
   await touchSaved();
+  if (txs.length) {
+    await recordAudit({
+      action: "categorize",
+      summary: `Updated ${txs.length} transaction${txs.length === 1 ? "" : "s"} from categories or rules`,
+    });
+  }
 }

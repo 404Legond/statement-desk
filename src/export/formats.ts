@@ -1,6 +1,8 @@
-import type { Transaction } from "../types";
+import { amountCentsOf, formatCents } from "../money";
+import { buildTaxSummary, toTaxCsv } from "../tax/summary";
+import type { Category, Transaction } from "../types";
 
-export type ExportFormat = "csv" | "xlsx" | "pdf" | "json" | "qb-csv";
+export type ExportFormat = "csv" | "xlsx" | "pdf" | "json" | "qb-csv" | "tax-csv";
 
 const HEADERS = ["Date", "Description", "Amount", "Type", "Category", "Account", "Needs review"] as const;
 
@@ -9,15 +11,21 @@ function sorted(txns: Transaction[]): Transaction[] {
 }
 
 function csvEscape(v: string): string {
-  if (/[",\n\r]/.test(v)) return `"${v.replace(/"/g, '""')}"`;
-  return v;
+  let text = v;
+  if (/^[=+\-@]/.test(text) && !/^-?\d+(\.\d+)?$/.test(text)) text = `'${text}`;
+  if (/[",\n\r]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
+  return text;
+}
+
+function money(t: Transaction): string {
+  return formatCents(amountCentsOf(t), { symbol: false, grouping: false });
 }
 
 function row(t: Transaction): string[] {
   return [
     t.date,
     t.description,
-    t.amount.toFixed(2),
+    money(t),
     t.type,
     t.category,
     t.account ?? "",
@@ -39,9 +47,9 @@ export function toCsv(txns: Transaction[]): string {
 export function toQuickBooksCsv(txns: Transaction[]): string {
   const lines = ["Date,Description,Amount"];
   for (const t of sorted(txns)) {
-    const signed = t.type === "income" ? t.amount : -t.amount;
+    const signed = t.type === "income" ? amountCentsOf(t) : -amountCentsOf(t);
     lines.push(
-      [t.date, csvEscape(t.description), signed.toFixed(2)].join(","),
+      [t.date, csvEscape(t.description), formatCents(signed, { symbol: false, grouping: false })].join(","),
     );
   }
   return "\uFEFF" + lines.join("\r\n") + "\r\n";
@@ -217,33 +225,45 @@ function concat(parts: Uint8Array[]): Uint8Array {
 /** Simple text PDF summary: totals + line items. */
 export function toPdfSummary(txns: Transaction[]): Uint8Array {
   const list = sorted(txns);
-  const income = list.filter((t) => t.type === "income").reduce((s, t) => s + t.amount, 0);
-  const spend = list.filter((t) => t.type === "expenditure").reduce((s, t) => s + t.amount, 0);
+  let income = 0;
+  let spend = 0;
+  for (const t of list) {
+    const cents = amountCentsOf(t);
+    if (t.type === "income") income += cents;
+    else spend += cents;
+  }
   const lines = [
     "Statement Desk — Summary",
     `Exported: ${new Date().toISOString().slice(0, 10)}`,
-    `Income: ${income.toFixed(2)}`,
-    `Expenditures: ${spend.toFixed(2)}`,
-    `Net: ${(income - spend).toFixed(2)}`,
+    `Income: ${formatCents(income)}`,
+    `Expenditures: ${formatCents(spend)}`,
+    `Net: ${formatCents(income - spend)}`,
     `Transactions: ${list.length}`,
     "",
     ...list.slice(0, 80).map(
       (t) =>
-        `${t.date}  ${t.type === "income" ? "+" : "-"}${t.amount.toFixed(2).padStart(10)}  ${t.description.slice(0, 48)}`,
+        `${t.date}  ${t.type === "income" ? "+" : "-"}${formatCents(amountCentsOf(t), { symbol: false }).padStart(12)}  ${t.description.slice(0, 48)}`,
     ),
   ];
   if (list.length > 80) lines.push(`… and ${list.length - 80} more`);
+  return textToPdf(lines);
+}
 
-  const content = lines
+/** One-page text PDF. Local only; non-ASCII is replaced so the file stays valid. */
+export function textToPdf(lines: readonly string[]): Uint8Array {
+  const page = lines.slice(0, 48);
+  if (lines.length > 48) page.push(`… and ${lines.length - 48} more lines (see the CSV)`);
+  const content = page
     .map((line, i) => `BT /F1 10 Tf 40 ${750 - i * 14} Td (${pdfEscape(line)}) Tj ET`)
     .join("\n");
-  const stream = `<< /Length ${content.length} >>\nstream\n${content}\nendstream`;
+  const contentBytes = new TextEncoder().encode(content);
+  const stream = `<< /Length ${contentBytes.length} >>\nstream\n${content}\nendstream\n`;
   const objects = [
-    "1 0 obj<< /Type /Catalog /Pages 2 0 R >>endobj\n",
-    "2 0 obj<< /Type /Pages /Kids [3 0 R] /Count 1 >>endobj\n",
-    "3 0 obj<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>endobj\n",
-    `4 0 obj${stream}endobj\n`,
-    "5 0 obj<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>endobj\n",
+    "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
+    "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n",
+    "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>\nendobj\n",
+    `4 0 obj\n${stream}endobj\n`,
+    "5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>\nendobj\n",
   ];
   let pdf = "%PDF-1.4\n";
   const offsets = [0];
@@ -262,7 +282,13 @@ export function toPdfSummary(txns: Transaction[]): Uint8Array {
 }
 
 function pdfEscape(s: string): string {
-  return s.replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
+  const ascii = s
+    .replace(/[—–]/g, "-")
+    .replace(/[“”]/g, "\"")
+    .replace(/[‘’]/g, "'")
+    .replace(/\u2026/g, "...")
+    .replace(/[^\x20-\x7E]/g, "?");
+  return ascii.replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
 }
 
 function asBlobPart(bytes: Uint8Array): BlobPart {
@@ -274,6 +300,7 @@ function asBlobPart(bytes: Uint8Array): BlobPart {
 export function buildExport(
   format: ExportFormat,
   txns: Transaction[],
+  categories: Category[] = [],
 ): { blob: Blob; filename: string } {
   const stamp = new Date().toISOString().slice(0, 10);
   switch (format) {
@@ -308,5 +335,16 @@ export function buildExport(
         blob: new Blob([asBlobPart(toPdfSummary(txns))], { type: "application/pdf" }),
         filename: `statement-desk-summary-${stamp}.pdf`,
       };
+    case "tax-csv": {
+      const summary = buildTaxSummary(txns, categories);
+      return {
+        blob: new Blob([toTaxCsv(summary)], { type: "text/csv;charset=utf-8" }),
+        filename: `statement-desk-tax-${stamp}.csv`,
+      };
+    }
+    default: {
+      const _never: never = format;
+      throw new Error(`Unknown export format: ${String(_never)}`);
+    }
   }
 }

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { listTransactions } from "../storage/db";
-import type { Transaction } from "../types";
+import { listCategories, listTransactions } from "../storage/db";
+import type { Category, Transaction } from "../types";
 import { downloadBlob } from "./download";
 import { buildExport, type ExportFormat } from "./formats";
 import { filterByRange, filterByScope, summarizeScope, type DateRange, type ExportScope } from "./scope";
-import { formatMoney } from "../spreadsheet/format";
+import { formatCents } from "../money";
 import styles from "./ExportPanel.module.css";
 
 const MENU: {
@@ -16,12 +16,17 @@ const MENU: {
   { format: "csv", label: "CSV", detail: "Flat ledger · date, description, amount, type, category" },
   { format: "xlsx", label: "XLSX", detail: "Excel workbook · single Ledger sheet" },
   { format: "pdf", label: "PDF summary", detail: "Totals and line items · rendered on this device" },
-  { format: "json", label: "JSON backup", detail: "Full dump for restore or the local CLI" },
+  { format: "json", label: "JSON ledger", detail: "Transaction dump. A full backup (categories, rules, audit) is in Settings." },
   {
     format: "qb-csv",
     label: "QuickBooks CSV",
     detail: "Date, Description, signed amount · income +, spend −",
     primary: true,
+  },
+  {
+    format: "tax-csv",
+    label: "Tax CSV",
+    detail: "Preparer file · tax line, personal or business, deductible, signed amount",
   },
 ];
 
@@ -39,6 +44,7 @@ function scopeLabel(scope: ExportScope): string {
 /** Export workspace — scope + confirm, then local Blob download. */
 export function ExportPanel() {
   const [rows, setRows] = useState<Transaction[] | null>(null);
+  const [categories, setCategories] = useState<Category[]>([]);
   const [scope, setScope] = useState<ExportScope>("all");
   const [busy, setBusy] = useState<ExportFormat | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -47,15 +53,19 @@ export function ExportPanel() {
   const rangeInvalid = !!(range.from && range.to && range.from > range.to);
 
   const refresh = useCallback(async () => {
-    const txns = await listTransactions();
+    const [txns, cats] = await Promise.all([listTransactions(), listCategories()]);
     setRows(txns);
+    setCategories(cats);
     return txns;
   }, []);
 
   useEffect(() => {
     let cancelled = false;
-    void listTransactions().then((txns) => {
-      if (!cancelled) setRows(txns);
+    void Promise.all([listTransactions(), listCategories()]).then(([txns, cats]) => {
+      if (!cancelled) {
+        setRows(txns);
+        setCategories(cats);
+      }
     });
     return () => {
       cancelled = true;
@@ -88,7 +98,7 @@ export function ExportPanel() {
           setMessage("Nothing to export for this scope. Change scope or add ledger rows first.");
           return;
         }
-        const { blob, filename } = buildExport(format, slice);
+        const { blob, filename } = buildExport(format, slice, categories);
         downloadBlob(blob, filename);
         setMessage(
           `Downloaded ${filename} · ${slice.length} of ${txns.length} rows · scope: ${scopeLabel(scope)} · this device only`,
@@ -99,7 +109,7 @@ export function ExportPanel() {
         setBusy(null);
       }
     },
-    [refresh, scope, range],
+    [refresh, scope, range, categories],
   );
 
   return (
@@ -246,9 +256,9 @@ export function ExportPanel() {
               <dt>Dates</dt>
               <dd className={styles.mono}>{summary.first ? `${summary.first} → ${summary.last}` : "—"}</dd>
               <dt>Income</dt>
-              <dd className={styles.mono}>{formatMoney(summary.incomeCents / 100)}</dd>
+              <dd className={styles.mono}>{formatCents(summary.incomeCents)}</dd>
               <dt>Spend</dt>
-              <dd className={styles.mono}>{formatMoney(summary.spendCents / 100)}</dd>
+              <dd className={styles.mono}>{formatCents(summary.spendCents)}</dd>
               <dt>Needs review</dt>
               <dd className={styles.mono}>{summary.needsReview}</dd>
             </dl>

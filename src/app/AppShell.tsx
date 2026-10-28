@@ -4,7 +4,7 @@ import { initials, useProfile } from "../profile/profile";
 import { ProfileSheet } from "../profile/ProfileSheet";
 import styles from "./AppShell.module.css";
 
-type NavId = "home" | "ledger" | "import" | "categories" | "export";
+type NavId = "home" | "ledger" | "import" | "categories" | "taxes" | "export";
 
 type Props = {
   active: NavId;
@@ -28,10 +28,11 @@ const TOP_NAV: { id: NavId | "create"; label: string; icon: "plus" | "home" }[] 
   { id: "home", label: "Home", icon: "home" },
 ];
 
-const PINNED: { id: NavId; label: string; tone: "green" | "teal" | "navy" | "blue" }[] = [
+const PINNED: { id: NavId; label: string; tone: "green" | "teal" | "navy" | "blue" | "amber" }[] = [
   { id: "ledger", label: "Ledger", tone: "green" },
   { id: "import", label: "Import", tone: "teal" },
   { id: "categories", label: "Categories", tone: "navy" },
+  { id: "taxes", label: "Taxes", tone: "amber" },
   { id: "export", label: "Export", tone: "blue" },
 ];
 
@@ -52,6 +53,8 @@ function Icon({ name }: { name: string }) {
       return <svg {...common}><path d="M4 6h16M4 12h10M4 18h14" /></svg>;
     case "export":
       return <svg {...common}><path d="M12 21V9M8 13l4-4 4 4" /><path d="M4 5h16" /></svg>;
+    case "taxes":
+      return <svg {...common}><path d="M6 3h9l3 3v15H6z" /><path d="M15 3v4h4" /><path d="M8 12h8M8 16h5" /></svg>;
     case "search":
       return <svg {...common} width={18} height={18}><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>;
     case "help":
@@ -126,17 +129,20 @@ export function AppShell({
     { label: "Add income", icon: "ledger", run: () => (onAdd ? onAdd("income") : onNavigate("ledger")) },
     { label: "Add expense", icon: "ledger", run: () => (onAdd ? onAdd("expenditure") : onNavigate("ledger")) },
     { label: "Export", icon: "export", run: () => onNavigate("export") },
+    { label: "Tax summary", icon: "taxes", run: () => onNavigate("taxes") },
   ];
   const pageTitle =
     active === "home" ? "Home"
     : active === "ledger" ? "Ledger"
     : active === "import" ? "Import statement"
     : active === "categories" ? "Categories & rules"
+    : active === "taxes" ? "Tax summary"
     : "Export";
   const pageSub =
     active === "ledger" ? "Income and expenditures — edit cells inline, flag rows for review."
-    : active === "import" ? "Drop a statement. Extraction runs on this device — nothing is uploaded."
+    : active === "import" ? "Drop a CSV or PDF. Extraction runs on this device — nothing is uploaded."
     : active === "categories" ? "Suggest-only rules never overwrite a category you already set."
+    : active === "taxes" ? "Year totals by tax line. Unspecified rows are not deducted."
     : active === "export" ? "Downloads are generated in this browser. Nothing is uploaded."
     : null;
 

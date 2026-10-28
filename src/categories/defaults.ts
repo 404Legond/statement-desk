@@ -1,5 +1,10 @@
 import type { Category, Rule } from "../types";
 
+/**
+ * Names only. Nothing here is a business deduction until the user marks a row
+ * business or personal and, for business, chooses a tax line.
+ * Transfers stay on the transfer line so card payments are not income.
+ */
 export const DEFAULT_CATEGORIES: Category[] = [
   { id: "paycheck", name: "Paycheck", kind: "income" },
   { id: "deposit", name: "Deposit", kind: "income" },
@@ -13,7 +18,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
   { id: "shopping", name: "Shopping", kind: "expenditure" },
   { id: "entertainment", name: "Entertainment", kind: "expenditure" },
   { id: "fees", name: "Fees", kind: "expenditure" },
-  { id: "transfers", name: "Transfers", kind: "either" },
+  { id: "transfers", name: "Transfers", kind: "either", taxLine: "transfer" },
 ];
 
 /** Optional starter rule templates. Never auto-inserted — the user adds each with one click. */

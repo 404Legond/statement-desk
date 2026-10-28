@@ -1,13 +1,14 @@
 import { firstName, useProfile } from "../profile/profile";
 import { useMemo, type ReactNode } from "react";
-import type { Transaction, TransactionType } from "../types";
-import { formatMoney } from "../spreadsheet/format";
+import { amountCentsOf, formatCents } from "../money";
+import type { Category, Transaction, TransactionType } from "../types";
 import { hasRealTransactions, isRealTransaction } from "../storage/realData";
 import type { NavId } from "../app/AppShell";
 import styles from "./Home.module.css";
 
 type Props = {
   transactions: Transaction[];
+  categories?: Category[];
   onNavigate: (id: NavId) => void;
   onAdd: (type: TransactionType) => void;
 };
@@ -65,16 +66,22 @@ function TileIcon({ kind }: { kind: string }) {
   }
 }
 
-export function Home({ transactions, onNavigate, onAdd }: Props) {
+export function Home({ transactions, categories = [], onNavigate, onAdd }: Props) {
   const fname = firstName(useProfile().displayName);
   const real = useMemo(() => transactions.filter(isRealTransaction), [transactions]);
   const isEmpty = !hasRealTransactions(transactions);
 
   const stats = useMemo(() => {
-    const income = real.filter((t) => t.type === "income").reduce((s, t) => s + t.amount, 0);
-    const spend = real.filter((t) => t.type === "expenditure").reduce((s, t) => s + t.amount, 0);
+    const nameOf = (id: string) => categories.find((c) => c.id === id)?.name ?? (id || "Uncategorized");
+    let income = 0;
+    let spend = 0;
+    for (const t of real) {
+      const cents = amountCentsOf(t);
+      if (t.type === "income") income += cents;
+      else spend += cents;
+    }
     const review = real.filter((t) => t.needsReview);
-    const reviewAmt = review.reduce((s, t) => s + t.amount, 0);
+    const reviewAmt = review.reduce((s, t) => s + amountCentsOf(t), 0);
     const net = income - spend;
 
     const sorted = [...real].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
@@ -84,9 +91,10 @@ export function Home({ transactions, onNavigate, onAdd }: Props) {
     const byMonth = new Map<string, { income: number; spend: number }>();
     for (const t of real) {
       const m = (t.date || "").slice(0, 7);
-      if (!m) continue;
+      if (!/^\d{4}-\d{2}$/.test(m)) continue;
       const cur = byMonth.get(m) ?? { income: 0, spend: 0 };
-      if (t.type === "income") cur.income += t.amount; else cur.spend += t.amount;
+      const cents = amountCentsOf(t);
+      if (t.type === "income") cur.income += cents; else cur.spend += cents;
       byMonth.set(m, cur);
     }
     // Fixed 6-month window ending at the latest transaction month (zero-filled gaps).
@@ -105,8 +113,8 @@ export function Home({ transactions, onNavigate, onAdd }: Props) {
     const byCat = new Map<string, number>();
     for (const t of real) {
       if (t.type !== "expenditure") continue;
-      const c = t.category || "Uncategorized";
-      byCat.set(c, (byCat.get(c) ?? 0) + t.amount);
+      const c = nameOf(t.category);
+      byCat.set(c, (byCat.get(c) ?? 0) + amountCentsOf(t));
     }
     const topCats = [...byCat.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5)
       .map(([name, amount]) => ({ name, amount }));
@@ -115,7 +123,7 @@ export function Home({ transactions, onNavigate, onAdd }: Props) {
     const byAcct = new Map<string, number>();
     for (const t of real) {
       const key = t.account || "Unassigned";
-      const signed = t.type === "income" ? t.amount : -t.amount;
+      const signed = t.type === "income" ? amountCentsOf(t) : -amountCentsOf(t);
       byAcct.set(key, (byAcct.get(key) ?? 0) + signed);
     }
     const accounts: AccountRow[] = [...byAcct.entries()]
@@ -130,7 +138,7 @@ export function Home({ transactions, onNavigate, onAdd }: Props) {
       recent, reviewQueue, months, monthMax, topCats, catMax, income, spend, net,
       reviewCount: review.length, reviewAmt, accounts,
     };
-  }, [real]);
+  }, [real, categories]);
 
   const carousel = [
     { id: "ledger" as const, label: "Ledger", tone: "green", icon: "ledger" },
@@ -281,7 +289,7 @@ export function Home({ transactions, onNavigate, onAdd }: Props) {
               <p className={styles.feedText}>
                 {stats.reviewCount === 0
                   ? "All transactions look categorized. Nice work."
-                  : `${stats.reviewCount} ${stats.reviewCount === 1 ? "row" : "rows"} · ${formatMoney(stats.reviewAmt)} flagged for a closer look.`}
+                  : `${stats.reviewCount} ${stats.reviewCount === 1 ? "row" : "rows"} · ${formatCents(stats.reviewAmt)} flagged for a closer look.`}
               </p>
               <button type="button" className={styles.feedLink} onClick={() => onNavigate("ledger")}>
                 {stats.reviewCount ? "Review all" : "Open ledger"}
@@ -296,9 +304,9 @@ export function Home({ transactions, onNavigate, onAdd }: Props) {
             <div className={styles.feedBody}>
               <h3 className={styles.feedHeading}>Net cash flow</h3>
               <p className={styles.feedText}>
-                Income {formatMoney(stats.income)} · Spend {formatMoney(stats.spend)}.{" "}
+                Income {formatCents(stats.income)} · Spend {formatCents(stats.spend)}.{" "}
                 <strong className={stats.net >= 0 ? styles.pos : styles.neg}>
-                  {stats.net >= 0 ? "+" : "−"}{formatMoney(Math.abs(stats.net))}
+                  {stats.net >= 0 ? "+" : "−"}{formatCents(Math.abs(stats.net))}
                 </strong>
                 {" "}this period.
               </p>
@@ -342,16 +350,16 @@ export function Home({ transactions, onNavigate, onAdd }: Props) {
           <div className={styles.funnelCols}>
             <div className={styles.funnelCol}>
               <p className={styles.funnelLabel}>Income</p>
-              <p className={`${styles.funnelValue} ${styles.pos}`}>{formatMoney(stats.income)}</p>
+              <p className={`${styles.funnelValue} ${styles.pos}`}>{formatCents(stats.income)}</p>
             </div>
             <div className={styles.funnelCol}>
               <p className={styles.funnelLabel}>Expenditures</p>
-              <p className={`${styles.funnelValue} ${styles.neg}`}>{formatMoney(stats.spend)}</p>
+              <p className={`${styles.funnelValue} ${styles.neg}`}>{formatCents(stats.spend)}</p>
             </div>
             <div className={styles.funnelCol}>
               <p className={styles.funnelLabel}>Net</p>
               <p className={`${styles.funnelValue} ${stats.net >= 0 ? styles.pos : styles.neg}`}>
-                {stats.net >= 0 ? "+" : "−"}{formatMoney(Math.abs(stats.net))}
+                {stats.net >= 0 ? "+" : "−"}{formatCents(Math.abs(stats.net))}
               </p>
             </div>
             <div className={styles.funnelCol}>
@@ -369,7 +377,7 @@ export function Home({ transactions, onNavigate, onAdd }: Props) {
           <p className={styles.accountsBalance}>
             <span>Net across accounts</span>
             <strong className={stats.net >= 0 ? styles.pos : styles.neg}>
-              {stats.net >= 0 ? "" : "−"}{formatMoney(Math.abs(stats.net))}
+              {stats.net >= 0 ? "" : "−"}{formatCents(Math.abs(stats.net))}
             </strong>
           </p>
           <ul className={styles.accountList}>
@@ -388,7 +396,7 @@ export function Home({ transactions, onNavigate, onAdd }: Props) {
                   )}
                 </div>
                 <span className={`${styles.accountBal} ${a.balance >= 0 ? styles.pos : styles.neg}`}>
-                  {a.balance >= 0 ? "" : "−"}{formatMoney(Math.abs(a.balance))}
+                  {a.balance >= 0 ? "" : "−"}{formatCents(Math.abs(a.balance))}
                 </span>
               </li>
             ))}
@@ -410,7 +418,7 @@ export function Home({ transactions, onNavigate, onAdd }: Props) {
           ) : (
             <div className={styles.bars} role="img" aria-label="Monthly income and spending">
               {stats.months.map((m) => (
-                <div key={m.month} className={styles.barGroup} title={`${monthLabel(m.month)}: in ${formatMoney(m.income)}, out ${formatMoney(m.spend)}`}>
+                <div key={m.month} className={styles.barGroup} title={`${monthLabel(m.month)}: in ${formatCents(m.income)}, out ${formatCents(m.spend)}`}>
                   <div className={styles.barPair}>
                     <span className={styles.barIn} style={{ height: `${(m.income / stats.monthMax) * 100}%` }} />
                     <span className={styles.barOut} style={{ height: `${(m.spend / stats.monthMax) * 100}%` }} />
@@ -439,7 +447,7 @@ export function Home({ transactions, onNavigate, onAdd }: Props) {
                     <span className={styles.txSub}>{shortDate(t.date)} · {t.category || "Uncategorized"}</span>
                   </div>
                   <span className={`${styles.txAmt} ${t.type === "income" ? styles.pos : ""}`}>
-                    {t.type === "income" ? "+" : "−"}{formatMoney(t.amount)}
+                    {t.type === "income" ? "+" : "−"}{formatCents(amountCentsOf(t))}
                   </span>
                 </li>
               ))}
@@ -460,7 +468,7 @@ export function Home({ transactions, onNavigate, onAdd }: Props) {
                 <li key={c.name} className={styles.catRow}>
                   <div className={styles.catLine}>
                     <span className={styles.txDesc}>{c.name}</span>
-                    <span className={styles.txAmt}>{formatMoney(c.amount)}</span>
+                    <span className={styles.txAmt}>{formatCents(c.amount)}</span>
                   </div>
                   <span className={styles.catTrack}><span className={styles.catFill} style={{ width: `${(c.amount / stats.catMax) * 100}%` }} /></span>
                 </li>
@@ -490,7 +498,7 @@ export function Home({ transactions, onNavigate, onAdd }: Props) {
                   <td>{t.category || "—"}</td>
                   <td>{t.account || "—"}</td>
                   <td className={`${styles.num} ${t.type === "income" ? styles.pos : ""}`}>
-                    {t.type === "income" ? "+" : "−"}{formatMoney(t.amount)}
+                    {t.type === "income" ? "+" : "−"}{formatCents(amountCentsOf(t))}
                   </td>
                 </tr>
               ))}

@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import type { Transaction, TransactionType } from "../types";
-import { DEFAULT_CATEGORIES } from "../categories/defaults";
+import type { Category, Transaction, TransactionType } from "../types";
+import { amountCentsOf, formatCents } from "../money";
 import { SpreadsheetColumn, type SortKey } from "./SpreadsheetColumn";
-import { formatMoney } from "./format";
 import { totals } from "./engine";
 import styles from "./Workspace.module.css";
 
@@ -13,6 +12,7 @@ type Props = {
   onDelete: (ids: string[]) => void;
   onMove: (ids: string[]) => void;
   onImport?: () => void;
+  categories?: Category[];
   /** Optional query from the shell search bar. */
   globalQuery?: string;
   /** After manual Add, focus the new row's description cell. */
@@ -20,12 +20,15 @@ type Props = {
   onFocusEditHandled?: () => void;
 };
 
-export function Workspace({ transactions, onAdd, onUpdate, onDelete, onMove, onImport, globalQuery = "", focusEditId = null, onFocusEditHandled }: Props) {
+export function Workspace({ transactions, onAdd, onUpdate, onDelete, onMove, onImport, categories = [], globalQuery = "", focusEditId = null, onFocusEditHandled }: Props) {
   const [query, setQuery] = useState(globalQuery);
   const [category, setCategory] = useState("");
   const [account, setAccount] = useState("");
   const [reviewOnly, setReviewOnly] = useState(false);
   const [sort, setSort] = useState<SortKey>("date-desc");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const [year, setYear] = useState("");
 
   useEffect(() => {
     setQuery(globalQuery);
@@ -35,28 +38,40 @@ export function Workspace({ transactions, onAdd, onUpdate, onDelete, onMove, onI
     () => [...new Set(transactions.map((t) => t.account).filter(Boolean))] as string[],
     [transactions],
   );
-  const categories = useMemo(
-    () => [...new Set([...DEFAULT_CATEGORIES.map((c) => c.name), ...transactions.map((t) => t.category)])].filter(Boolean),
-    [transactions],
-  );
+  const years = useMemo(() => {
+    const set = new Set<number>();
+    for (const t of transactions) {
+      const y = Number(t.date.slice(0, 4));
+      if (y >= 1900 && y <= 2200) set.add(y);
+    }
+    return [...set].sort((a, b) => b - a);
+  }, [transactions]);
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return transactions.filter(
-      (t) =>
-        (!q || t.description.toLowerCase().includes(q) || t.amount.toFixed(2).includes(q) || (t.category || "").toLowerCase().includes(q)) &&
-        (!category || t.category === category) &&
-        (!account || t.account === account) &&
-        (!reviewOnly || t.needsReview),
-    );
-  }, [transactions, query, category, account, reviewOnly]);
+    const nameOf = (id: string) => categories.find((c) => c.id === id)?.name ?? id;
+    return transactions.filter((t) => {
+      const label = nameOf(t.category);
+      const plain = formatCents(amountCentsOf(t), { symbol: false, grouping: false });
+      const grouped = formatCents(amountCentsOf(t), { symbol: false, grouping: true });
+      const qFlat = q.replace(/[$,]/g, "");
+      const hit = !q || [t.description, t.merchant ?? "", t.category, label, t.account ?? "", plain, grouped].some((v) => v.toLowerCase().includes(q))
+        || plain.replace(/[$,]/g, "").includes(qFlat);
+      return hit
+        && (!category || t.category === category || t.category.toLowerCase() === nameOf(category).toLowerCase() || nameOf(t.category).toLowerCase() === nameOf(category).toLowerCase())
+        && (!account || t.account === account)
+        && (!reviewOnly || t.needsReview)
+        && (!dateFrom || t.date >= dateFrom)
+        && (!dateTo || t.date <= dateTo);
+    });
+  }, [transactions, query, category, account, reviewOnly, dateFrom, dateTo, categories]);
 
   const income = visible.filter((t) => t.type === "income");
   const spend = visible.filter((t) => t.type === "expenditure");
-  const { income: allIncome, expenditure: allSpend } = totals(transactions);
-  const net = allIncome - allSpend;
-  const reviewCount = transactions.filter((t) => t.needsReview).length;
   const filtered = visible.length !== transactions.length;
+  const shown = filtered ? visible : transactions;
+  const shownTotals = totals(shown);
+  const reviewCount = transactions.filter((t) => t.needsReview).length;
 
   return (
     <div className={styles.workspace}>
@@ -92,7 +107,7 @@ export function Workspace({ transactions, onAdd, onUpdate, onDelete, onMove, onI
         </div>
         <select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Category filter">
           <option value="">All categories</option>
-          {categories.map((c) => <option key={c}>{c}</option>)}
+          {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
         <select value={account} onChange={(e) => setAccount(e.target.value)} aria-label="Account filter">
           <option value="">All accounts</option>
@@ -104,6 +119,21 @@ export function Workspace({ transactions, onAdd, onUpdate, onDelete, onMove, onI
           <option value="amount-desc">Amount · high to low</option>
           <option value="amount-asc">Amount · low to high</option>
         </select>
+        <select
+          value={year}
+          aria-label="Year"
+          onChange={(e) => {
+            const y = e.target.value;
+            setYear(y);
+            setDateFrom(y ? `${y}-01-01` : "");
+            setDateTo(y ? `${y}-12-31` : "");
+          }}
+        >
+          <option value="">All years</option>
+          {years.map((y) => <option key={y} value={y}>{y}</option>)}
+        </select>
+        <input className={styles.dateInput} type="date" aria-label="From date" value={dateFrom} onChange={(e) => { setDateFrom(e.target.value); setYear(""); }} />
+        <input className={styles.dateInput} type="date" aria-label="To date" value={dateTo} onChange={(e) => { setDateTo(e.target.value); setYear(""); }} />
         <button type="button" className={`${styles.chip} ${reviewOnly ? styles.chipOn : ""}`}
           aria-pressed={reviewOnly} onClick={() => setReviewOnly((v) => !v)}>
           Needs review <span className={styles.chipCount}>{reviewCount}</span>
@@ -112,7 +142,7 @@ export function Workspace({ transactions, onAdd, onUpdate, onDelete, onMove, onI
           <span className={styles.filterNote}>
             Showing {visible.length} of {transactions.length}
             <button type="button" className={styles.linkBtn}
-              onClick={() => { setQuery(""); setCategory(""); setAccount(""); setReviewOnly(false); }}>Reset</button>
+              onClick={() => { setQuery(""); setCategory(""); setAccount(""); setReviewOnly(false); setDateFrom(""); setDateTo(""); setYear(""); }}>Reset</button>
           </span>
         )}
       </div>
@@ -126,9 +156,9 @@ export function Workspace({ transactions, onAdd, onUpdate, onDelete, onMove, onI
       </div>
 
       <footer className={styles.summary} aria-live="polite">
-        <Stat label="Total income" value={formatMoney(allIncome)} tone="income" />
-        <Stat label="Total expenditures" value={formatMoney(allSpend)} tone="expense" />
-        <Stat label="Net cash flow" value={(net >= 0 ? "+" : "−") + formatMoney(Math.abs(net))} tone={net >= 0 ? "income" : "expense"} />
+        <Stat label={filtered ? "Filtered income" : "Total income"} value={formatCents(shownTotals.incomeCents)} tone="income" />
+        <Stat label={filtered ? "Filtered expenditures" : "Total expenditures"} value={formatCents(shownTotals.expenditureCents)} tone="expense" />
+        <Stat label={filtered ? "Filtered net" : "Net cash flow"} value={(shownTotals.netCents >= 0 ? "+" : "−") + formatCents(Math.abs(shownTotals.netCents))} tone={shownTotals.netCents >= 0 ? "income" : "expense"} />
         <div className={styles.summarySpacer} />
         <Stat label="Needs review" value={`${reviewCount} ${reviewCount === 1 ? "row" : "rows"}`} tone={reviewCount ? "warn" : undefined} />
         <Stat label="Transactions" value={String(transactions.length)} />

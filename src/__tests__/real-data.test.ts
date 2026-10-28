@@ -69,7 +69,7 @@ describe("startup cleanup target selection", () => {
     ];
     const result = selectStartupCleanupTargets(rows);
     expect(result.demoRemoved).toBe(1);
-    expect(result.blanksRemoved).toBe(3);
-    expect(result.ids.sort()).toEqual(["blank1", "blank2", "blank3", "demo1"]);
+    expect(result.blanksRemoved).toBe(2);
+    expect(result.ids.sort()).toEqual(["blank1", "blank2", "demo1"]);
   });
 });

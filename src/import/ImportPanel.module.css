@@ -365,6 +365,8 @@
   color: var(--sd-warn);
   border: 1px solid #e8d29d;
 }
+.accountField { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--sd-ink-secondary); padding-top: 8px; }
+.accountField input { height: 32px; border: 1px solid var(--sd-border); border-radius: 8px; padding: 0 8px; font: inherit; color: var(--sd-ink); background: #fff; }
 .toggle {
   display: flex;
   gap: 8px;

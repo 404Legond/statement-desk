@@ -1,4 +1,8 @@
 import * as pdfjs from "pdfjs-dist";
+import { centsToNumber, parseMoneyToken, type Cents } from "../money";
+import { importFingerprint, type TextCandidate } from "./candidates";
+import { detectDateOrder, findDateToken, inferStatementPeriod, parseDateToken, type DateOrder } from "./dates";
+import { inferType } from "./direction";
 
 /** Local-only PDF text extract via pdf.js. Nothing leaves the browser. */
 
@@ -46,104 +50,165 @@ export async function extractPdfText(data: ArrayBuffer): Promise<PdfExtractResul
   };
 }
 
-export type TextCandidate = {
-  key: string;
-  date: string;
-  description: string;
-  amount: number;
-  type: "income" | "expenditure";
-  confidence: "low" | "medium";
-  keep: boolean;
-  /** True when date+amount+type+description match an existing ledger row. */
-  duplicate?: boolean;
-};
+export type { DupKeyFields, TextCandidate } from "./candidates";
+export { markDuplicates } from "./candidates";
 
-const DATE_RE = /(\d{4}-\d{2}-\d{2})|(\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4})/;
-const AMOUNT_RE = /(?:^|[\s$])(-?\$?\d{1,3}(?:,\d{3})*(?:\.\d{2})|-?\$?\d+\.\d{2})(?:\s|$)/;
+const AMOUNT_RE =
+  /(?<![A-Za-z0-9])(\(?)(-?\$?(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2})(\)?)\s*(CR|DR)?(?![A-Za-z])/gi;
 
-function toIsoDate(raw: string): string | null {
-  const s = raw.trim();
-  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
-  const m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})$/);
-  if (!m) return null;
-  let y = Number(m[3]);
-  if (y < 100) y += 2000;
-  const a = Number(m[1]);
-  const b = Number(m[2]);
-  if (a > 12) return `${y}-${String(b).padStart(2, "0")}-${String(a).padStart(2, "0")}`;
-  return `${y}-${String(a).padStart(2, "0")}-${String(b).padStart(2, "0")}`;
-}
+type FoundAmount = { raw: string; cents: number; suffix: "cr" | "dr" | null };
 
-function parseAmount(raw: string): number | null {
-  const cleaned = raw.replace(/[$£€,\s]/g, "").replace(/^\((.+)\)$/, "-$1");
-  const n = Number(cleaned);
-  return Number.isFinite(n) ? n : null;
-}
-
-/**
- * Naive line heuristics — candidates only, always low/medium confidence.
- * Never invents rows without both a date and an amount on the same line.
- */
-export function candidatesFromText(fullText: string): TextCandidate[] {
-  const out: TextCandidate[] = [];
-  const lines = fullText.split(/\r?\n/);
-  let n = 0;
-  for (const line of lines) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith("--- page")) continue;
-    const dm = trimmed.match(DATE_RE);
-    const am = trimmed.match(AMOUNT_RE);
-    if (!dm || !am) continue;
-    const date = toIsoDate(dm[0]);
-    const amountRaw = parseAmount(am[1] ?? am[0]);
-    if (!date || amountRaw === null || amountRaw === 0) continue;
-    let desc = trimmed.replace(dm[0], " ").replace(am[0], " ").replace(/\s+/g, " ").trim();
-    if (desc.length < 2) desc = trimmed;
-    n += 1;
-    const incomeHint =
-      /\b(deposit|payroll|salary|refund|interest|credit|direct\s*dep|ach\s*credit|wire\s*in)\b/i.test(
-        desc,
-      );
-    // Bank PDF lines are usually abs amounts; default spend unless sign or wording says credit.
-    const type: TextCandidate["type"] =
-      amountRaw < 0 || incomeHint ? "income" : "expenditure";
-    out.push({
-      key: `pdf-${n}`,
-      date,
-      description: desc.slice(0, 160),
-      amount: Math.abs(amountRaw),
-      type,
-      confidence: desc.length >= 3 ? "medium" : "low",
-      keep: true,
-    });
+function findAmounts(line: string): FoundAmount[] {
+  const out: FoundAmount[] = [];
+  for (const m of line.matchAll(AMOUNT_RE)) {
+    const suffixRaw = m[4]?.toLowerCase();
+    const suffix = suffixRaw === "cr" ? "cr" : suffixRaw === "dr" ? "dr" : null;
+    const numeric = `${m[1] ?? ""}${m[2] ?? ""}${m[3] ?? ""}`;
+    const token = parseMoneyToken(suffix ? `${numeric}${suffix}` : numeric);
+    if (!token) continue;
+    out.push({ raw: m[0], cents: token.cents, suffix: token.suffix ?? suffix });
   }
   return out;
 }
 
-export type DupKeyFields = {
-  date: string;
-  description: string;
-  amount: number;
-  type: "income" | "expenditure";
+function balanceKind(line: string): "opening" | "closing" | "skip" | null {
+  if (/\b(opening|beginning|starting)\s+balance\b/i.test(line) || /\bbalance forward\b/i.test(line)) return "opening";
+  if (/\b(closing|ending)\s+balance\b/i.test(line)) return "closing";
+  if (/^\s*(total|totals|subtotal)\b/i.test(line)) return "skip";
+  return null;
+}
+
+export type PdfStatementParse = {
+  candidates: TextCandidate[];
+  openingCents: Cents | null;
+  closingCents: Cents | null;
+  warnings: string[];
+  dateOrder: DateOrder;
+  dateOrderAmbiguous: boolean;
 };
 
-function normDesc(s: string): string {
-  return s.trim().replace(/\s+/g, " ").toLowerCase();
+export type ParseTextOptions = { dateOrder?: DateOrder };
+
+/**
+ * Line heuristics only. A row is emitted when the same line has a real calendar
+ * date and a money amount. Balance / total lines are not transactions.
+ * When a line has two amounts, the first is the transaction and the last is the running balance.
+ */
+export function parseStatementText(fullText: string, options: ParseTextOptions = {}): PdfStatementParse {
+  const lines = fullText.split(/\r?\n/);
+  const dateSamples: string[] = [];
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("--- page")) continue;
+    const found = findDateToken(trimmed);
+    if (found) dateSamples.push(found.raw);
+  }
+  const detected = detectDateOrder(dateSamples);
+  const dateOrder = options.dateOrder ?? detected.order;
+  const period = inferStatementPeriod(fullText);
+  const warnings: string[] = [];
+  if (detected.conflict) {
+    warnings.push("This statement mixes month-first and day-first dates. Ambiguous dates were read as month/day/year. Switch date order if the review dates look wrong.");
+  } else if (detected.ambiguous && !options.dateOrder) {
+    warnings.push("Every date in this statement could be month/day or day/month. They were read as month/day/year. Switch date order if that is wrong.");
+  }
+  const dateCtx = { order: dateOrder, year: period.year, periodStart: period.start, periodEnd: period.end };
+  if (dateSamples.some((raw) => /^\d{1,2}[/.-]\d{1,2}$/.test(raw)) && !period.year) {
+    warnings.push("Some lines have a month and day but no year, and no statement period was found, so those lines were skipped.");
+  }
+
+  const candidates: TextCandidate[] = [];
+  let openingCents: Cents | null = null;
+  let closingCents: Cents | null = null;
+  let previousBalance: Cents | null = null;
+  let n = 0;
+  const skippedNotes: string[] = [];
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("--- page")) continue;
+    const amounts = findAmounts(trimmed);
+    const kind = balanceKind(trimmed);
+    if (kind === "opening" || kind === "closing") {
+      const cents = amounts[0] ? amounts[0].cents : null;
+      if (cents !== null) {
+        if (kind === "opening") {
+          openingCents = cents;
+          previousBalance = cents;
+        } else closingCents = cents;
+      }
+      continue;
+    }
+    if (kind === "skip") continue;
+
+    const foundDate = findDateToken(trimmed);
+    if (!foundDate && amounts.length === 0) continue;
+    if (amounts.length === 0) continue;
+    const date = foundDate ? parseDateToken(foundDate.raw, dateOrder, dateCtx) : null;
+    const primary = amounts[0];
+    if (!date || !primary || primary.cents === 0) {
+      if (primary && primary.cents !== 0) {
+        const why = !foundDate
+          ? "no date"
+          : /^\d{1,2}[/.-]\d{1,2}$/.test(foundDate?.raw ?? "") && !dateCtx.year
+            ? "month/day without a year"
+            : `unreadable date “${foundDate?.raw ?? ""}”`;
+        skippedNotes.push(`Skipped a line (${why}): ${trimmed.slice(0, 80)}`);
+      }
+      continue;
+    }
+
+    let desc = trimmed;
+    if (foundDate) desc = desc.replace(foundDate.raw, " ");
+    for (const amount of amounts) desc = desc.replace(amount.raw, " ");
+    desc = desc.replace(/\s+/g, " ").trim();
+    if (desc.length < 2) desc = trimmed;
+
+    const balance = amounts.length >= 2 ? amounts[amounts.length - 1] : null;
+    let type = inferType({
+      description: desc,
+      signedCents: primary.cents,
+      suffix: primary.suffix,
+      mode: "magnitude",
+    });
+    if (balance && previousBalance !== null) {
+      const delta = balance.cents - previousBalance;
+      if (delta !== 0 && Math.abs(Math.abs(delta) - Math.abs(primary.cents)) <= 1) {
+        type = delta > 0 ? "income" : "expenditure";
+      }
+    }
+    if (balance) previousBalance = balance.cents;
+
+    n += 1;
+    const cents = Math.abs(primary.cents);
+    const candidate: TextCandidate = {
+      key: `pdf-${n}`,
+      date,
+      description: desc.slice(0, 160),
+      amount: centsToNumber(cents),
+      amountCents: cents,
+      type,
+      confidence: desc.length >= 3 ? "medium" : "low",
+      keep: true,
+    };
+    candidate.importKey = importFingerprint(candidate);
+    candidates.push(candidate);
+  }
+
+  warnings.push(...skippedNotes.slice(0, 3));
+  if (skippedNotes.length > 3) warnings.push(`…and ${skippedNotes.length - 3} more skipped lines.`);
+
+  return {
+    candidates,
+    openingCents,
+    closingCents,
+    warnings,
+    dateOrder,
+    dateOrderAmbiguous: detected.ambiguous,
+  };
 }
 
-function rowKey(r: DupKeyFields): string {
-  return `${r.date}|${r.type}|${r.amount.toFixed(2)}|${normDesc(r.description)}`;
-}
-
-/** Flag candidates that already exist in the ledger; leave duplicates unchecked. */
-export function markDuplicates(
-  candidates: TextCandidate[],
-  existing: DupKeyFields[],
-): TextCandidate[] {
-  const seen = new Set(existing.map(rowKey));
-  return candidates.map((c) => {
-    const dup = seen.has(rowKey(c));
-    if (!dup) return { ...c, duplicate: false };
-    return { ...c, duplicate: true, keep: false, confidence: "low" };
-  });
+/** Candidates only — same rows `parseStatementText` would keep. */
+export function candidatesFromText(fullText: string): TextCandidate[] {
+  return parseStatementText(fullText).candidates;
 }

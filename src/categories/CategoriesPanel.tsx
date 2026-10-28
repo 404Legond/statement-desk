@@ -15,8 +15,10 @@ import {
   previewRules,
   renameCategory,
   setCategoryKind,
+  setCategoryTax,
   updateRule,
 } from "./rules";
+import { TAX_LINES } from "../tax/lines";
 import { loadCategories, loadRules, saveCategories, saveRules, saveTransactions } from "./store";
 
 const KIND_LABEL: Record<Category["kind"], string> = {
@@ -31,10 +33,10 @@ const FIELD_LABEL: Record<RuleMatchField, string> = {
   merchant: "Merchant",
 };
 
-type Props = { onSaved?: (iso: string) => void };
+type Props = { onSaved?: (iso: string) => void; onDataChange?: () => void };
 
 /** Live categories + suggest-only rules. Never overwrites a set category. */
-export function CategoriesPanel({ onSaved }: Props) {
+export function CategoriesPanel({ onSaved, onDataChange }: Props) {
   const [cats, setCats] = useState<Category[]>([]);
   const [rules, setRules] = useState<Rule[]>([]);
   const [txs, setTxs] = useState<Transaction[]>([]);
@@ -90,11 +92,12 @@ export function CategoriesPanel({ onSaved }: Props) {
       try {
         const iso = await fn();
         if (iso) onSaved?.(iso);
+        onDataChange?.();
       } catch (e) {
         setError(e instanceof Error ? e.message : String(e));
       }
     },
-    [onSaved],
+    [onSaved, onDataChange],
   );
 
   const commitCats = (next: Category[]) =>
@@ -445,6 +448,32 @@ export function CategoriesPanel({ onSaved }: Props) {
                       {l}
                     </option>
                   ))}
+                </select>
+                <select
+                  className={styles.select}
+                  value={c.taxLine ?? ""}
+                  aria-label={`Tax line for ${c.name}`}
+                  onChange={(e) => commitCats(setCategoryTax(cats, c.id, { taxLine: e.target.value || undefined }))}
+                >
+                  <option value="">Tax line…</option>
+                  {TAX_LINES.filter((line) => line.id !== "unmapped").map((line) => (
+                    <option key={line.id} value={line.id}>{line.form} {line.line} — {line.label}</option>
+                  ))}
+                </select>
+                <select
+                  className={styles.select}
+                  value={c.defaultTreatment ?? ""}
+                  aria-label={`Personal or business for ${c.name}`}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    commitCats(setCategoryTax(cats, c.id, {
+                      defaultTreatment: value === "business" || value === "personal" ? value : undefined,
+                    }));
+                  }}
+                >
+                  <option value="">Unspecified</option>
+                  <option value="business">Business</option>
+                  <option value="personal">Personal</option>
                 </select>
                 <span className={styles.num}>{usage.get(c.id) ?? 0}</span>
                 <button type="button" className={styles.danger} onClick={() => onDeleteCat(c)} aria-label={`Delete ${c.name}`}>
