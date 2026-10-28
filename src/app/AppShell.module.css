@@ -156,7 +156,7 @@
   text-align: center;
 }
 
-/* ── Pro sidebar — 208px horizontal nav (modern QBO craft) ─ */
+/* ── Pro sidebar — wide horizontal nav ─ */
 .sidebar {
   grid-column: 1;
   grid-row: 2;
@@ -177,6 +177,9 @@
   align-items: stretch;
   gap: 2px;
   padding: 0 12px;
+}
+.navPinned {
+  margin-top: var(--sd-space-4);
 }
 
 .navItem {
@@ -306,18 +309,6 @@
   text-align: left;
 }
 
-.pinnedLabel {
-  margin: 20px 12px 6px;
-  padding: 0 12px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--sd-ink-muted);
-  text-align: left;
-  line-height: 1.2;
-}
-
 .pinDot {
   width: 22px;
   height: 22px;
@@ -426,15 +417,6 @@
   border: 1px solid var(--sd-border); border-radius: var(--sd-radius);
   box-shadow: var(--sd-shadow-menu);
   display: flex; flex-direction: column; gap: 2px;
-}
-.createMenuLabel {
-  margin: 0;
-  padding: 6px 12px 4px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--sd-ink-muted);
 }
 .createItem {
   display: flex; align-items: center; gap: 12px; width: 100%;

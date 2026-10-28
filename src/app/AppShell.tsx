@@ -171,18 +171,20 @@ export function AppShell({
         </label>
 
         <div className={styles.topbarRight}>
-          <span
-            className={`${styles.saved} ${saveState === "idle" && savedOk ? styles.savedOk : ""} ${saveState === "idle" && savedRecently ? styles.savedPulse : ""} ${saveState === "saving" ? styles.savedBusy : ""} ${saveState === "error" ? styles.savedError : ""}`}
-            role="status"
-            aria-live="polite"
-          >
-            <span className={styles.savedDot} aria-hidden />
-            {savedLabel}
-            {saveState === "error" && onRetrySave && (
-              <button type="button" className={styles.savedRetry} onClick={onRetrySave}>Retry</button>
-            )}
-          </span>
-          <span className={styles.topbarDivider} aria-hidden />
+          {savedLabel ? (
+            <span
+              className={`${styles.saved} ${saveState === "idle" && savedOk ? styles.savedOk : ""} ${saveState === "idle" && savedRecently ? styles.savedPulse : ""} ${saveState === "saving" ? styles.savedBusy : ""} ${saveState === "error" ? styles.savedError : ""}`}
+              role="status"
+              aria-live="polite"
+            >
+              <span className={styles.savedDot} aria-hidden />
+              {savedLabel}
+              {saveState === "error" && onRetrySave && (
+                <button type="button" className={styles.savedRetry} onClick={onRetrySave}>Retry</button>
+              )}
+            </span>
+          ) : null}
+          {savedLabel ? <span className={styles.topbarDivider} aria-hidden /> : null}
           <button type="button" className={`${styles.iconBtn} ${profileOpen ? styles.iconBtnActive : ""}`}
             aria-label="Settings" title="Settings" aria-haspopup="dialog" onClick={() => setProfileOpen(true)}>
             <Icon name="gear" />
@@ -225,7 +227,6 @@ export function AppShell({
                         const n = (i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
                         items[n]?.focus();
                       }}>
-                      <p className={styles.createMenuLabel} id="sd-create-label">New</p>
                       {CREATE_ITEMS.map((ci) => (
                         <button key={ci.label} type="button" role="menuitem" className={styles.createItem}
                           onClick={() => runCreate(ci.run)}>
@@ -255,8 +256,7 @@ export function AppShell({
           })}
         </nav>
 
-        <p className={styles.pinnedLabel}>Apps</p>
-        <nav className={styles.navPinned}>
+        <nav className={styles.navPinned} aria-label="Workspace">
           {PINNED.map((item) => (
             <button
               key={item.id}

@@ -63,7 +63,7 @@
   --sd-tracking-caps: 0.04em; /* uppercase table headers */
 
   /* Layout — 8pt grid only */
-  --sd-sidebar-w: 208px;
+  --sd-sidebar-w: 280px;
   --sd-topbar-h: 56px;
   --sd-content-max: 1440px;
   --sd-content-pad: clamp(24px, 3vw, 40px);

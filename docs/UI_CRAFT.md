@@ -14,7 +14,7 @@ Skills order before any UI touch: **Professional UI designer → Software engine
 | Shadow | `0 1px 2px rgba(57,58,61,.06)` only (menus/dialogs may elevate) |
 | Type | system-ui · greeting **32/700** · section **16/600** · body **14** · meta **12–13** muted `#6B6C72` |
 | Accent | navy `#393A3D` · link `#0077C5` · green `#2CA01C` · warn `#C27700` |
-| Sidebar | **208px** · horizontal icon+label · soft active wash + 3px link bar |
+| Sidebar | **280px** · horizontal icon+label · soft active wash + 3px link bar |
 | Top bar | **56px** · centered **40px** search pill · Saved · Settings · avatar |
 | Grid | **8pt only** (4/8/12/16/24/32/40/48) · section gap **24** · content pad `clamp(24px, 3vw, 40px)` · max **1440** |
 

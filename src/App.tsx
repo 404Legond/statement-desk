@@ -20,7 +20,8 @@ import { TaxPanel } from "./tax/TaxPanel";
 import type { Category, Transaction } from "./types";
 
 function formatSaved(iso: string | null): string {
-  if (!iso) return "Not saved yet";
+  // Empty until the first durable write — no “Not saved yet” chrome.
+  if (!iso) return "";
   try {
     const d = new Date(iso);
     return `Saved ${d.toLocaleTimeString(undefined, {
