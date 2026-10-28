@@ -131,19 +131,6 @@
 .savedPulse { font-weight: 500; color: var(--sd-income); }
 .savedPulse .savedDot { background: var(--sd-income); }
 
-.iconBtn {
-  width: 36px;
-  height: 36px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--sd-ink-secondary);
-}
-.iconBtn:hover { background: var(--sd-bg); color: var(--sd-ink); }
-
 .avatar {
   width: 32px;
   height: 32px;
@@ -443,9 +430,9 @@
 button.avatar { border: 0; padding: 0; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
 button.avatar:hover { box-shadow: 0 0 0 3px var(--sd-accent-soft); }
 button.avatar:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(0,119,197,.35); }
+button.avatar.avatarOpen { box-shadow: 0 0 0 3px var(--sd-accent-soft); }
 
-.iconBtn:focus-visible, .workspace:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(0,119,197,.35); }
-.iconBtnActive { background: var(--sd-bg); color: var(--sd-ink); }
+.workspace:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(0,119,197,.35); }
 
 /* Save states — saving (neutral, pulsing dot), error (danger + Retry). */
 .savedBusy { color: var(--sd-ink-secondary); }

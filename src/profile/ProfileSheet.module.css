@@ -5,6 +5,7 @@
   padding: calc(var(--sd-topbar-h) + var(--sd-space-6)) var(--sd-space-4) var(--sd-space-5);
   overflow: auto;
 }
+.dialog:focus { outline: none; }
 .dialog {
   width: 100%; max-width: 560px; box-sizing: border-box;
   display: flex; flex-direction: column;

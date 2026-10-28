@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { AccountMenu, type AccountIntent } from "../profile/AccountMenu";
 import { initials, useProfile } from "../profile/profile";
 import { ProfileSheet } from "../profile/ProfileSheet";
 import styles from "./AppShell.module.css";
@@ -59,8 +60,6 @@ function Icon({ name }: { name: string }) {
       return <svg {...common} width={18} height={18}><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>;
     case "help":
       return <svg {...common}><circle cx="12" cy="12" r="9" /><path d="M9.5 9.5a2.5 2.5 0 1 1 3.2 2.4c-.7.3-1.2.9-1.2 1.6V14" /><circle cx="12" cy="17" r="0.8" fill="currentColor" stroke="none" /></svg>;
-    case "gear":
-      return <svg {...common}><circle cx="12" cy="12" r="3" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>;
     case "customize":
       return <svg {...common}><path d="M4 8h10M18 8h2M14 6v4M4 16h4M10 16h10M8 14v4" /></svg>;
     case "chevron":
@@ -79,7 +78,9 @@ export function AppShell({
   const createBtnRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const [menuPos, setMenuPos] = useState<{ left: number; top: number }>({ left: 0, top: 0 });
-  const [profileOpen, setProfileOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [settingsIntent, setSettingsIntent] = useState<AccountIntent | null>(null);
+  const avatarRef = useRef<HTMLButtonElement>(null);
   const profile = useProfile();
   const searchRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -151,7 +152,7 @@ export function AppShell({
       <header className={styles.topbar}>
         <div className={styles.brandBlock}>
           <span className={styles.mark} aria-hidden>SD</span>
-          <button type="button" className={styles.workspace} aria-haspopup="dialog" onClick={() => setProfileOpen(true)}>
+          <button type="button" className={styles.workspace} aria-haspopup="dialog" onClick={() => { setAccountOpen(false); setSettingsIntent("settings"); }}>
             <span className={styles.workspaceName}>{profile.workspaceName || "Personal workspace"}</span>
             <Icon name="chevron" />
           </button>
@@ -187,13 +188,16 @@ export function AppShell({
               <span className={styles.topbarDivider} aria-hidden />
             </>
           )}
-          <button type="button" className={`${styles.iconBtn} ${profileOpen ? styles.iconBtnActive : ""}`}
-            aria-label="Settings" title="Settings" aria-haspopup="dialog" onClick={() => setProfileOpen(true)}>
-            <Icon name="gear" />
-          </button>
-          <button type="button" className={styles.avatar} onClick={() => setProfileOpen(true)}
+          <button
+            ref={avatarRef}
+            type="button"
+            className={`${styles.avatar} ${accountOpen ? styles.avatarOpen : ""}`}
+            aria-haspopup="menu"
+            aria-expanded={accountOpen}
             aria-label={profile.displayName ? `Profile: ${profile.displayName}` : "Set up profile"}
-            title={profile.displayName || "Set your name"}>
+            title={profile.displayName || "Set your name"}
+            onClick={() => { setCreateOpen(false); setAccountOpen((open) => !open); }}
+          >
             {avatarText || <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></svg>}
           </button>
         </div>
@@ -213,7 +217,7 @@ export function AppShell({
                     aria-expanded={createOpen}
                     title="Create"
                     aria-label="Create"
-                    onClick={() => setCreateOpen((o) => !o)}
+                    onClick={() => { setAccountOpen(false); setCreateOpen((o) => !o); }}
                   >
                     <span className={styles.navIcon} aria-hidden><Icon name="plus" /></span>
                     <span className={styles.navLabel}>Create</span>
@@ -297,7 +301,17 @@ export function AppShell({
         )}
         {children}
       </main>
-      {profileOpen && <ProfileSheet profile={profile} onClose={() => setProfileOpen(false)} />}
+      {accountOpen && (
+        <AccountMenu
+          profile={profile}
+          anchorRef={avatarRef}
+          onClose={() => setAccountOpen(false)}
+          onSelect={(intent) => { setAccountOpen(false); setSettingsIntent(intent); }}
+        />
+      )}
+      {settingsIntent && (
+        <ProfileSheet profile={profile} intent={settingsIntent} onClose={() => setSettingsIntent(null)} />
+      )}
     </div>
   );
 }

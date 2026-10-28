@@ -1,23 +1,50 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
+import type { AccountIntent } from "./AccountMenu";
 import { initials, saveProfile, type Profile } from "./profile";
 import styles from "./ProfileSheet.module.css";
 import { StorageSection } from "./StorageSection";
 
+const SECTION_ID: Record<Exclude<AccountIntent, "profile" | "settings">, string> = {
+  backup: "sd-backup",
+  restore: "sd-restore",
+  erase: "sd-erase",
+};
+
 /** Settings dialog — profile is stored only in this browser (localStorage). */
-export function ProfileSheet({ profile, onClose }: { profile: Profile; onClose: () => void }) {
+export function ProfileSheet({ profile, intent = "settings", onClose }: { profile: Profile; intent?: AccountIntent; onClose: () => void }) {
   const [name, setName] = useState(profile.displayName);
   const [ws, setWs] = useState(profile.workspaceName);
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const nameRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const dirty = name.trim() !== profile.displayName || ws.trim() !== profile.workspaceName;
 
   useEffect(() => {
-    nameRef.current?.focus();
+    switch (intent) {
+      case "profile":
+        nameRef.current?.focus();
+        break;
+      case "settings":
+        dialogRef.current?.focus();
+        break;
+      case "backup":
+      case "restore":
+      case "erase": {
+        const section = document.getElementById(SECTION_ID[intent]);
+        section?.scrollIntoView({ block: "nearest" });
+        section?.querySelector<HTMLButtonElement>("button")?.focus();
+        break;
+      }
+      default: {
+        const exhaustive: never = intent;
+        return exhaustive;
+      }
+    }
     const k = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
     document.addEventListener("keydown", k);
     return () => document.removeEventListener("keydown", k);
-  }, [onClose]);
+  }, [intent, onClose]);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -28,7 +55,7 @@ export function ProfileSheet({ profile, onClose }: { profile: Profile; onClose: 
 
   return createPortal(
     <div className={styles.backdrop} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className={styles.dialog} role="dialog" aria-modal="true" aria-labelledby="sd-settings-title">
+      <div ref={dialogRef} className={styles.dialog} role="dialog" aria-modal="true" aria-labelledby="sd-settings-title" tabIndex={-1}>
         <header className={styles.header}>
           <h2 id="sd-settings-title" className={styles.title}>Settings</h2>
           <button type="button" className={styles.close} aria-label="Close settings" onClick={onClose}>
