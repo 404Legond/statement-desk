@@ -326,26 +326,6 @@
   letter-spacing: 0;
 }
 
-.sidebarFoot {
-  margin-top: auto;
-  padding: 14px 24px 8px;
-  border-top: 1px solid var(--sd-border);
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.privacyHint {
-  margin: 0;
-  font-size: 11px;
-  line-height: 1.35;
-  color: var(--sd-ink-muted);
-  text-align: left;
-  letter-spacing: 0.01em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 /* ── Main content ────────────────────────────────────── */
 .main {
   grid-column: 2;

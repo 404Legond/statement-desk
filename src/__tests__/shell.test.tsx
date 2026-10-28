@@ -34,7 +34,8 @@ describe("shell chrome", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Profile: Sam Lee" }));
     const menu = screen.getByRole("menu", { name: "Account" });
-    expect(screen.getByText("Private, local only")).toBeTruthy();
+    expect(menu.textContent).toContain("Lee Co");
+    expect(menu.textContent).not.toMatch(/private|local only/i);
     expect(screen.getByRole("menuitem", { name: "Profile" })).toBeTruthy();
     expect(screen.getByRole("menuitem", { name: "Settings" })).toBeTruthy();
     expect(screen.getByRole("menuitem", { name: "Back up data" })).toBeTruthy();

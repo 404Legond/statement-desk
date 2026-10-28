@@ -154,7 +154,7 @@ export function Home({ transactions, categories = [], onNavigate, onAdd }: Props
       <div className={`${styles.home} ${styles.homeEmpty}`}>
         <header className={styles.hero}>
           <h1 className={styles.greeting}>{greetingFor()}{fname ? `, ${fname}` : ""}!</h1>
-          <p className={styles.subtitle}>Your private workspace — everything stays on this device.</p>
+          <p className={styles.subtitle}>Import a statement to build your income and spend ledger.</p>
         </header>
 
         <section className={styles.onboard} aria-labelledby="onboard-title">
@@ -163,7 +163,6 @@ export function Home({ transactions, categories = [], onNavigate, onAdd }: Props
             <h2 id="onboard-title" className={styles.onboardTitle}>Bring in your first statement</h2>
             <p className={styles.onboardText}>
               Import a bank or card statement and we’ll sort every line into income and expenditures.
-              Processing runs on this device — nothing is uploaded.
             </p>
             <div className={styles.onboardActions}>
               <button type="button" className={styles.btnPrimary} onClick={() => onNavigate("import")}>Import statement</button>
@@ -199,14 +198,6 @@ export function Home({ transactions, categories = [], onNavigate, onAdd }: Props
         </div>
 
         <div className={styles.emptyLower}>
-          <section className={styles.privacyBand} aria-labelledby="privacy-title">
-            <h2 id="privacy-title" className={styles.bandTitle}>Private by design</h2>
-            <ul className={styles.privacyList}>
-              <li>Statements never leave this browser — no login, no cloud sync, no analytics.</li>
-              <li>Text recognition, when ready, will run on-device from bundled assets only.</li>
-              <li>You can erase everything from this device at any time.</li>
-            </ul>
-          </section>
           <section className={styles.quickBand} aria-label="Quick actions">
             <h2 className={styles.bandTitle}>Quick actions</h2>
             <div className={styles.quickGrid}>
@@ -253,7 +244,7 @@ export function Home({ transactions, categories = [], onNavigate, onAdd }: Props
       {/* Hero — greeting first */}
       <header className={styles.hero}>
         <h1 className={styles.greeting}>{greetingFor()}{fname ? `, ${fname}` : ""}!</h1>
-        <p className={styles.subtitle}>Your private workspace — everything stays on this device.</p>
+        <p className={styles.subtitle}>Here’s where your ledger stands.</p>
       </header>
 
       {/* Primary hubs: enlarged icon tiles (QBO carousel rhythm) */}
@@ -323,7 +314,7 @@ export function Home({ transactions, categories = [], onNavigate, onAdd }: Props
             <div className={styles.feedBody}>
               <h3 className={styles.feedHeading}>Import a statement</h3>
               <p className={styles.feedText}>
-                Drop a PDF or image. Extraction runs on this device — nothing is uploaded.
+                Drop a PDF or image statement to add rows to the ledger.
               </p>
               <button type="button" className={styles.feedLink} onClick={() => onNavigate("import")}>
                 Import statement
