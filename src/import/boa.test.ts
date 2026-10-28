@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { isNumericAmountText } from "../money";
 import { parseBankCsv } from "./csv";
 import { candidatesFromText, joinPositionedText, parseStatementText } from "./extractPdfText";
+import { checkBalances } from "./reconcile";
 
 const checking = [
   "Description,,Summary Amt.",
@@ -131,6 +132,77 @@ describe("Bank of America statement text", () => {
     const rows = candidatesFromText(text);
     expect(rows.map((row) => row.description)).toEqual(["STARBUCKS STORE 12345", "NETFLIX.COM"]);
     expect(rows.map((row) => row.amountCents)).toEqual([1203, 1110]);
+  });
+
+  it("reads a Bank of America checking statement by section and reconciles", () => {
+    const text = [
+      "Bank of America",
+      "February 1, 2025 through February 28, 2025",
+      "Account summary",
+      "Beginning balance on February 1, 2025 $4,250.18",
+      "Deposits and other additions 2,967.00",
+      "ATM and debit card subtractions -109.55",
+      "Other subtractions -0.00",
+      "Checks -45.00",
+      "Service fees -16.00",
+      "Ending balance on February 28, 2025 $7,046.63",
+      "",
+      "Deposits and other additions",
+      "Date Description Amount",
+      "02/03/25 PAYROLL ACME CORP DES:DIR DEP 2,500.00",
+      "02/14/25 MOBILE DEPOSIT 467.00",
+      "Total deposits and other additions $2,967.00",
+      "",
+      "--- page 2 ---",
+      "Withdrawals and other subtractions",
+      "Date Description Amount",
+      "02/03/25 CHECKCARD 0202 STARBUCKS STORE 12345",
+      "SEATTLE WA 12.03",
+      "02/04/25 CHECKCARD 0203 NETFLIX.COM 800-585-8131 CA 11.10",
+      "02/13/25 CHECKCARD 0212 WHOLE FOODS MARKET 10234 LOS ANGELES CA 86.42",
+      "Total withdrawals and other subtractions $109.55",
+      "",
+      "Checks",
+      "Date Check number Amount",
+      "02/10/25 1042 45.00",
+      "Total checks $45.00",
+      "",
+      "Service fees",
+      "Date Transaction description Amount",
+      "02/28/25 MONTHLY SERVICE FEE 16.00",
+      "Total service fees $16.00",
+      "",
+      "--- page 3 ---",
+      "Daily ledger balances",
+      "Date Balance Date Balance",
+      "02/03 9.53 02/04 297.85 02/15 4,261.28",
+    ].join("\n");
+    const parsed = parseStatementText(text, { dateOrder: "dmy" });
+    expect(parsed.dateOrder).toBe("mdy");
+    expect(parsed.dateOrderAmbiguous).toBe(false);
+    expect(parsed.warnings.some((warning) => /day-first|unsigned/i.test(warning))).toBe(false);
+    expect(parsed.openingCents).toBe(425018);
+    expect(parsed.closingCents).toBe(704663);
+    expect(parsed.amountMode).toMatchObject({ kind: "signed", convention: "debit-negative", liability: false });
+    expect(parsed.accountKind).toBe("asset");
+    expect(parsed.candidates.map((row) => [row.date, row.description, row.type, row.amountCents])).toEqual([
+      ["2025-02-03", "PAYROLL ACME CORP DES:DIR DEP", "income", 250000],
+      ["2025-02-14", "MOBILE DEPOSIT", "income", 46700],
+      ["2025-02-03", "CHECKCARD 0202 STARBUCKS STORE 12345 SEATTLE WA", "expenditure", 1203],
+      ["2025-02-04", "CHECKCARD 0203 NETFLIX.COM 800-585-8131 CA", "expenditure", 1110],
+      ["2025-02-13", "CHECKCARD 0212 WHOLE FOODS MARKET 10234 LOS ANGELES CA", "expenditure", 8642],
+      ["2025-02-10", "Check 1042", "expenditure", 4500],
+      ["2025-02-28", "MONTHLY SERVICE FEE", "expenditure", 1600],
+    ]);
+    expect(parsed.candidates.some((row) => row.amountCents === 953 || row.amountCents === 29785)).toBe(false);
+    const balance = checkBalances({
+      openingCents: parsed.openingCents,
+      closingCents: parsed.closingCents,
+      rows: parsed.candidates,
+      accountKind: "asset",
+    });
+    expect(balance.status).toBe("ok");
+    expect(balance.deltaCents).toBe(0);
   });
 
   it("does not keep a bare amount as the description", () => {
