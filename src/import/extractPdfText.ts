@@ -1,5 +1,5 @@
 import * as pdfjs from "pdfjs-dist";
-import { centsToNumber, parseMoneyToken, type Cents } from "../money";
+import { centsToNumber, isNumericAmountText, parseMoneyToken, type Cents } from "../money";
 import { importFingerprint, type TextCandidate } from "./candidates";
 import { detectDateOrder, findDateToken, inferStatementPeriod, parseDateToken, type DateOrder } from "./dates";
 import { inferType } from "./direction";
@@ -16,6 +16,23 @@ export type PdfPageText = {
   text: string;
 };
 
+export type PositionedText = { str: string; x: number; y: number };
+
+/** Reading order: rows top-to-bottom, cells left-to-right. PDF text often arrives column by column. */
+export function joinPositionedText(items: readonly PositionedText[]): string {
+  const sorted = items.filter((item) => item.str !== "").sort((a, b) => b.y - a.y || a.x - b.x);
+  const lines: { y: number; parts: PositionedText[] }[] = [];
+  for (const item of sorted) {
+    const line = lines.length ? lines[lines.length - 1] : null;
+    if (line && Math.abs(line.y - item.y) <= 2) line.parts.push(item);
+    else lines.push({ y: item.y, parts: [item] });
+  }
+  return lines
+    .map((line) => line.parts.sort((a, b) => a.x - b.x).map((part) => part.str).join(" ").replace(/[ \t]+/g, " ").trim())
+    .filter(Boolean)
+    .join("\n");
+}
+
 export type PdfExtractResult = {
   pageCount: number;
   pages: PdfPageText[];
@@ -29,19 +46,17 @@ export async function extractPdfText(data: ArrayBuffer): Promise<PdfExtractResul
   for (let i = 1; i <= doc.numPages; i++) {
     const page = await doc.getPage(i);
     const content = await page.getTextContent();
-    const parts: string[] = [];
-    let lastY: number | null = null;
+    const positioned: PositionedText[] = [];
     for (const item of content.items) {
       if (!("str" in item)) continue;
-      const y = "transform" in item && Array.isArray(item.transform) ? item.transform[5] : null;
-      if (lastY !== null && y !== null && Math.abs(lastY - y) > 2) parts.push("\n");
-      else if (parts.length && !parts[parts.length - 1].endsWith("\n") && !parts[parts.length - 1].endsWith(" ")) {
-        parts.push(" ");
-      }
-      parts.push(item.str);
-      if (y !== null) lastY = y;
+      const transform = "transform" in item && Array.isArray(item.transform) ? item.transform : null;
+      positioned.push({
+        str: item.str,
+        x: typeof transform?.[4] === "number" ? transform[4] : 0,
+        y: typeof transform?.[5] === "number" ? transform[5] : 0,
+      });
     }
-    pages.push({ page: i, text: parts.join("").replace(/[ \t]+\n/g, "\n").trim() });
+    pages.push({ page: i, text: joinPositionedText(positioned) });
   }
   return {
     pageCount: doc.numPages,
@@ -124,10 +139,20 @@ export function parseStatementText(fullText: string, options: ParseTextOptions =
   let n = 0;
   const skippedNotes: string[] = [];
 
-  for (const line of lines) {
-    const trimmed = line.trim();
+  const cleanDescription = (line: string, dateRaw: string | null, amounts: FoundAmount[]): string => {
+    let desc = line;
+    if (dateRaw) desc = desc.replace(dateRaw, " ");
+    for (const amount of amounts) desc = desc.replace(amount.raw, " ");
+    return desc.replace(/\s+/g, " ").trim();
+  };
+  const merchantName = (value: string): boolean => /[A-Za-z]{2,}/.test(value) && !isNumericAmountText(value);
+
+  let index = 0;
+  while (index < lines.length) {
+    const trimmed = lines[index].trim();
+    index += 1;
     if (!trimmed || trimmed.startsWith("--- page")) continue;
-    const amounts = findAmounts(trimmed);
+    let amounts = findAmounts(trimmed);
     const kind = balanceKind(trimmed);
     if (kind === "opening" || kind === "closing") {
       const cents = amounts[0] ? amounts[0].cents : null;
@@ -142,6 +167,17 @@ export function parseStatementText(fullText: string, options: ParseTextOptions =
     if (kind === "skip") continue;
 
     const foundDate = findDateToken(trimmed);
+    if (foundDate && amounts.length === 0) {
+      const next = lines[index]?.trim() ?? "";
+      const nextAmounts = next ? findAmounts(next) : [];
+      const nextDate = next ? findDateToken(next) : null;
+      if (next && nextAmounts.length > 0 && !nextDate && balanceKind(next) === null) {
+        amounts = nextAmounts;
+        index += 1;
+      } else {
+        continue;
+      }
+    }
     if (!foundDate && amounts.length === 0) continue;
     if (amounts.length === 0) continue;
     const date = foundDate ? parseDateToken(foundDate.raw, dateOrder, dateCtx) : null;
@@ -158,11 +194,22 @@ export function parseStatementText(fullText: string, options: ParseTextOptions =
       continue;
     }
 
-    let desc = trimmed;
-    if (foundDate) desc = desc.replace(foundDate.raw, " ");
-    for (const amount of amounts) desc = desc.replace(amount.raw, " ");
-    desc = desc.replace(/\s+/g, " ").trim();
-    if (desc.length < 2) desc = trimmed;
+    let desc = cleanDescription(trimmed, foundDate?.raw ?? null, amounts);
+    if (!merchantName(desc)) {
+      const next = lines[index]?.trim() ?? "";
+      const nextDate = next ? findDateToken(next) : null;
+      const nextAmounts = next ? findAmounts(next) : [];
+      const nextIsRow = Boolean(nextDate && nextAmounts.length > 0);
+      if (next && !next.startsWith("--- page") && !nextIsRow && balanceKind(next) === null && merchantName(next)) {
+        desc = next.replace(/\s+/g, " ").trim();
+        index += 1;
+      }
+    }
+    let issue: string | undefined;
+    if (!merchantName(desc) || isNumericAmountText(desc)) {
+      desc = "";
+      issue = "No merchant name on this line — the text looked like an amount.";
+    }
 
     const balance = amounts.length >= 2 ? amounts[amounts.length - 1] : null;
     let type = inferType({
@@ -188,8 +235,9 @@ export function parseStatementText(fullText: string, options: ParseTextOptions =
       amount: centsToNumber(cents),
       amountCents: cents,
       type,
-      confidence: desc.length >= 3 ? "medium" : "low",
-      keep: true,
+      confidence: issue || desc.length < 3 ? "low" : "medium",
+      keep: !issue,
+      issue,
     };
     candidate.importKey = importFingerprint(candidate);
     candidates.push(candidate);

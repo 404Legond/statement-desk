@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { amountCentsOf, centsToNumber, formatCents, parseToCents } from "../money";
 import type { Category, TaxTreatment, Transaction, TransactionType } from "../types";
 import { formatDate, formatMoney } from "./format";
@@ -37,6 +37,47 @@ export function SpreadsheetColumn({ type, rows, sort, categories, onAdd, onUpdat
   const [editing, setEditing] = useState<{ id: string; field: Field } | null>(null);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const [scroll, setScroll] = useState({ left: 0, width: 0, client: 0 });
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const update = () => setScroll({ left: el.scrollLeft, width: el.scrollWidth, client: el.clientWidth });
+    const frame = requestAnimationFrame(update);
+    el.addEventListener("scroll", update, { passive: true });
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    if (el.firstElementChild) observer.observe(el.firstElementChild);
+    return () => {
+      cancelAnimationFrame(frame);
+      el.removeEventListener("scroll", update);
+      observer.disconnect();
+    };
+  }, [sorted.length]);
+  const maxScroll = Math.max(0, scroll.width - scroll.client);
+  const showHScroll = maxScroll > 1;
+  const viewRatio = scroll.width > 0 ? scroll.client / scroll.width : 1;
+  const thumbPct = Math.min(100, Math.max(12, viewRatio * 100));
+  const thumbLeft = maxScroll > 0 ? (scroll.left / maxScroll) * (100 - thumbPct) : 0;
+  const dragThumb = (event: ReactPointerEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const startX = event.clientX;
+    const startLeft = wrapRef.current?.scrollLeft ?? 0;
+    const track = event.currentTarget.parentElement?.clientWidth ?? scroll.client;
+    const travel = Math.max(1, track * (1 - thumbPct / 100));
+    const move = (ev: PointerEvent) => {
+      const wrap = wrapRef.current;
+      if (!wrap) return;
+      wrap.scrollLeft = startLeft + ((ev.clientX - startX) / travel) * maxScroll;
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
   const { income: incTotal, expenditure: expTotal } = totals(rows);
   const total = isIncome ? incTotal : expTotal;
   const sel = [...selected].filter((id) => rows.some((r) => r.id === id));
@@ -186,7 +227,7 @@ export function SpreadsheetColumn({ type, rows, sort, categories, onAdd, onUpdat
 
       <datalist id={`cats-${type}`}>{categories.map((c) => <option key={c.id} value={c.name} />)}</datalist>
 
-      <div className={styles.tableWrap}>
+      <div ref={wrapRef} className={styles.tableWrap} id={`ledger-scroll-${type}`}>
         <table className={styles.table}>
           <colgroup>
             <col className={styles.colCheck} />
@@ -228,6 +269,26 @@ export function SpreadsheetColumn({ type, rows, sort, categories, onAdd, onUpdat
           </tbody>
         </table>
       </div>
+      {showHScroll ? (
+        <div
+          className={styles.hScroll}
+          role="scrollbar"
+          aria-orientation="horizontal"
+          aria-controls={`ledger-scroll-${type}`}
+          aria-valuemin={0}
+          aria-valuemax={Math.round(maxScroll)}
+          aria-valuenow={Math.round(scroll.left)}
+          aria-label={`Scroll ${title} sideways`}
+          onPointerDown={(event) => {
+            if (event.target !== event.currentTarget || !wrapRef.current) return;
+            const rect = event.currentTarget.getBoundingClientRect();
+            const ratio = (event.clientX - rect.left) / rect.width;
+            wrapRef.current.scrollLeft = ratio * maxScroll;
+          }}
+        >
+          <div className={styles.hThumb} style={{ width: `${thumbPct}%`, left: `${thumbLeft}%` }} onPointerDown={dragThumb} />
+        </div>
+      ) : null}
 
       {error && <div id={`err-${type}`} role="alert" className={styles.errorBar}>{error} — press Esc to cancel.</div>}
 
