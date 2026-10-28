@@ -6,13 +6,13 @@ import { parseBankCsv, parseDelimited, directionalLabel } from "../import/csv";
 import { detectDateOrder } from "../import/dates";
 import { parseStatementText } from "../import/extractPdfText";
 import { checkBalances } from "../import/reconcile";
-import { amountCentsOf, numberToCents, parseToCents, readCents } from "../money";
+import { amountCentsOf, formatCents, numberToCents, parseToCents, readCents } from "../money";
 import { textToPdf } from "../export/formats";
 import { buildYearWorkbook, yearWorkbookFilename } from "../export/yearWorkbook";
 import { matchesSearch, totals } from "../spreadsheet/engine";
 import { createWriteQueue } from "../storage/writeQueue";
 import * as db from "../storage/db";
-import { applyBusinessMark, buildTaxSummary, lineRank, toTaxCsv } from "../tax/summary";
+import { applyBusinessMark, buildTaxSummary, lineRank, presentTaxLine, taxSummaryLines, toTaxCsv } from "../tax/summary";
 import type { Category, Transaction } from "../types";
 
 const cats: Category[] = [
@@ -105,6 +105,21 @@ describe("lane 1 import", () => {
     ].join("\n"));
     expect(parsed.decimalStyle).toBe("comma");
     expect(parsed.candidates.map((c) => c.amountCents)).toEqual([1250, 123456]);
+  });
+
+  it("M7 a card payment that is a transfer reconciles the balance owed", () => {
+    const check = checkBalances({
+      openingCents: 20000,
+      closingCents: 25000,
+      accountKind: "auto",
+      rows: [
+        { amount: 100, amountCents: 10000, type: "expenditure", keep: true },
+        { amount: 50, amountCents: 5000, type: "expenditure", keep: true, transfer: true },
+      ],
+    });
+    expect(check.status).toBe("ok");
+    expect(check.accountKind).toBe("liability");
+    expect(check.expectedClosingCents).toBe(25000);
   });
 
   it("M7 card balances reconcile as a liability", () => {
@@ -283,6 +298,26 @@ describe("lane 3 dedupe", () => {
     expect(out.filter((c) => c.keep)).toHaveLength(1);
     expect(out.filter((c) => c.duplicateSource === "ledger")).toHaveLength(1);
   });
+
+  it("m5 counts a saved row once when it already has an import key", () => {
+    const coffee = { ...base, description: "COFFEE SHOP", amount: 4.5, amountCents: 450 };
+    const key = importFingerprint(coffee);
+    const out = markDuplicates(
+      [coffee, { ...coffee, key: "second" }],
+      [{ ...coffee, importKey: key }],
+    );
+    expect(out.filter((c) => !c.keep)).toHaveLength(1);
+    expect(out.filter((c) => c.keep)).toHaveLength(1);
+  });
+
+  it("a same-day refund is kept and noted, not unchecked", () => {
+    const charge = { ...base, description: "AMAZON MKTP", amount: 19.99, amountCents: 1999, type: "expenditure" as const };
+    const refund = { ...charge, key: "refund", type: "income" as const };
+    const out = markDuplicates([refund], [charge]);
+    expect(out[0]?.keep).toBe(true);
+    expect(out[0]?.duplicate).toBe(false);
+    expect(out[0]?.note).toBe("possible sign-flipped duplicate");
+  });
 });
 
 describe("lane 4 taxes", () => {
@@ -339,6 +374,34 @@ describe("lane 4 taxes", () => {
     expect([lineRank("1"), lineRank("2"), lineRank("10"), lineRank("18")].sort((a, b) => a - b)).toEqual([
       lineRank("1"), lineRank("2"), lineRank("10"), lineRank("18"),
     ]);
+  });
+
+  it("m8 the PDF lists excluded and unspecified in and out separately", () => {
+    const summary = buildTaxSummary([
+      tx({ id: "out", type: "expenditure", amountCents: 50000, amount: 500, category: "transfers" }),
+      tx({ id: "in", type: "income", amountCents: 50000, amount: 500, category: "transfers" }),
+    ], cats, { year: 2025 });
+    const pdf = taxSummaryLines(summary).join("\n");
+    expect(pdf).toContain("Excluded in:");
+    expect(pdf).toContain("Excluded out:");
+    expect(pdf).not.toMatch(/Excluded or non-deductible: \$0\.00/);
+    expect(pdf).toContain(formatCents(summary.excludedInCents));
+    expect(pdf).toContain(formatCents(summary.excludedOutCents));
+  });
+
+  it("Schedule C line 2 displays as a positive amount subtracted from line 1", () => {
+    const summary = buildTaxSummary([
+      tx({ id: "ret", type: "income", amountCents: 12345, amount: 123.45, category: "deposit", taxTreatment: "business", taxLine: "schc-2" }),
+    ], cats, { year: 2025 });
+    const line = summary.lines.find((item) => item.id === "schc-2");
+    expect(line?.cents).toBe(-12345);
+    expect(summary.businessIncomeCents).toBe(-12345);
+    const shown = presentTaxLine(line!);
+    expect(shown.cents).toBe(12345);
+    expect(shown.label).toMatch(/subtracted from line 1/);
+    expect(taxSummaryLines(summary).join("\n")).toContain("$123.45");
+    expect(taxSummaryLines(summary).join("\n")).toContain("subtracted from line 1");
+    expect(toTaxCsv(summary)).toContain("subtracted from line 1");
   });
 
   it("m8 unspecified in and out are separate", () => {
@@ -463,5 +526,53 @@ describe("year workbook", () => {
     expect(ledger?.rowCount).toBeGreaterThanOrEqual(3);
     const summary = buildTaxSummary([january, february], cats, { year: 2025 });
     expect(summary.unspecifiedOutCents).toBe(3500);
+  });
+
+  it("X1 uses the category treatment and X2 shows a legacy negative spend as a positive amount", async () => {
+    const categories: Category[] = [
+      ...cats,
+      { id: "rent", name: "Rent", kind: "expenditure", defaultTreatment: "business", taxLine: "schc-20b", deductible: true },
+    ];
+    const marked = tx({
+      id: "rent",
+      date: "2025-03-01",
+      description: "RENT",
+      type: "expenditure",
+      amountCents: 3000,
+      amount: 30,
+      category: "rent",
+    });
+    const legacy = tx({
+      id: "legacy",
+      date: "2025-04-01",
+      description: "OLD SPEND",
+      type: "expenditure",
+      amountCents: -1234,
+      amount: -12.34,
+      category: "groceries",
+    });
+    const returns = tx({
+      id: "ret",
+      date: "2025-05-01",
+      description: "CUSTOMER RETURN",
+      type: "income",
+      amountCents: 12345,
+      amount: 123.45,
+      category: "deposit",
+      taxTreatment: "business",
+      taxLine: "schc-2",
+    });
+    const bytes = await buildYearWorkbook([marked, legacy, returns], categories, 2025);
+    const book = new ExcelJS.Workbook();
+    await book.xlsx.load(Buffer.from(bytes) as never);
+    const ledger = book.getWorksheet("Transactions");
+    const values = (ledger?.getSheetValues() ?? []).flatMap((row) => (Array.isArray(row) ? [row.slice(1)] : []));
+    const rent = values.find((row) => row[2] === "RENT");
+    const old = values.find((row) => row[2] === "OLD SPEND");
+    expect(rent?.[7]).toBe("business");
+    expect(old?.[3]).toBe(12.34);
+    const annual = book.getWorksheet("Annual");
+    const annualText = annual?.getSheetValues().flat(3).join(" ") ?? "";
+    expect(annualText).toContain("subtracted from line 1");
   });
 });

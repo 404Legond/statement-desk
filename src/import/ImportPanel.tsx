@@ -783,8 +783,8 @@ export function ImportPanel({ onCommitted }: Props = {}) {
                     editRow(r.key, (x) => ({ ...x, amount: centsToNumber(abs), amountCents: abs }));
                   }}
                 />
-                <span className={r.duplicate ? styles.flagDup : styles.flag}>
-                  {r.duplicate ? "Duplicate" : r.confidence === "medium" ? "Check" : "Review"}
+                <span className={r.duplicate ? styles.flagDup : r.note ? styles.flagDup : styles.flag}>
+                  {r.note ?? (r.issue ? r.issue : r.duplicate ? "Duplicate" : r.confidence === "medium" ? "Check" : "Review")}
                 </span>
               </div>
             ))

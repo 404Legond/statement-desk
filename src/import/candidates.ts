@@ -27,6 +27,8 @@ export type TextCandidate = {
   transfer?: boolean;
   /** Row-level problem the user should see before confirming. */
   issue?: string;
+  /** Shown while the row stays checked, for example a possible refund of a same-day charge. */
+  note?: string;
 };
 
 export type DupKeyFields = {
@@ -70,40 +72,64 @@ export function importFingerprint(r: {
  * A repeated purchase beyond that count is kept. Within-file copies past the
  * ledger count are flagged and kept.
  */
+function oppositeType(type: TransactionType): TransactionType {
+  return type === "income" ? "expenditure" : "income";
+}
+
 export function markDuplicates(
   candidates: TextCandidate[],
   existing: DupKeyFields[],
   tombstones: readonly string[] = [],
 ): TextCandidate[] {
-  const counts = new Map<string, number>();
-  const add = (key: string | undefined) => {
-    if (!key) return;
-    counts.set(key, (counts.get(key) ?? 0) + 1);
+  // One count per saved row. An unedited row's importKey equals its fingerprint.
+  const sameType = new Map<string, number>();
+  const byFingerprint = new Map<string, { income: number; expenditure: number }>();
+  const bump = (fp: string, type: TransactionType) => {
+    const id = `${fp}|${type}`;
+    sameType.set(id, (sameType.get(id) ?? 0) + 1);
+    const bucket = byFingerprint.get(fp) ?? { income: 0, expenditure: 0 };
+    bucket[type] += 1;
+    byFingerprint.set(fp, bucket);
   };
   for (const row of existing) {
-    add(row.importKey);
-    add(importFingerprint(row));
+    bump(row.importKey || importFingerprint(row), row.type);
   }
-  for (const key of tombstones) add(key);
+  const buried = new Set(tombstones.filter(Boolean));
 
   const seenInFile = new Map<string, number>();
   return candidates.map((c) => {
-    const key = c.importKey || importFingerprint(c);
-    const left = counts.get(key) ?? 0;
+    const fp = c.importKey || importFingerprint(c);
+    const id = `${fp}|${c.type}`;
+    const left = sameType.get(id) ?? 0;
     if (left > 0) {
-      counts.set(key, left - 1);
-      seenInFile.set(key, (seenInFile.get(key) ?? 0) + 1);
-      return { ...c, importKey: key, duplicate: true, duplicateSource: "ledger" as const, keep: false, confidence: "low" as const };
+      sameType.set(id, left - 1);
+      seenInFile.set(id, (seenInFile.get(id) ?? 0) + 1);
+      return { ...c, importKey: fp, note: undefined, duplicate: true, duplicateSource: "ledger" as const, keep: false, confidence: "low" as const };
     }
-    const fileSeen = seenInFile.get(key) ?? 0;
-    seenInFile.set(key, fileSeen + 1);
+    if (buried.has(fp)) {
+      return { ...c, importKey: fp, note: undefined, duplicate: true, duplicateSource: "ledger" as const, keep: false, confidence: "low" as const };
+    }
+    const other = byFingerprint.get(fp)?.[oppositeType(c.type)] ?? 0;
+    if (other > 0) {
+      seenInFile.set(id, (seenInFile.get(id) ?? 0) + 1);
+      return {
+        ...c,
+        importKey: fp,
+        duplicate: false,
+        duplicateSource: undefined,
+        keep: true,
+        note: "possible sign-flipped duplicate",
+      };
+    }
+    const fileSeen = seenInFile.get(id) ?? 0;
+    seenInFile.set(id, fileSeen + 1);
     if (fileSeen > 0) {
-      return { ...c, importKey: key, duplicate: true, duplicateSource: "file" as const, confidence: "low" as const };
+      return { ...c, importKey: fp, note: undefined, duplicate: true, duplicateSource: "file" as const, confidence: "low" as const };
     }
     if (c.duplicate && c.duplicateSource === "ledger") {
-      return { ...c, importKey: key, duplicate: false, duplicateSource: undefined, keep: true };
+      return { ...c, importKey: fp, note: undefined, duplicate: false, duplicateSource: undefined, keep: true };
     }
-    return { ...c, importKey: key, duplicate: false, duplicateSource: undefined };
+    return { ...c, importKey: fp, duplicate: false, duplicateSource: undefined };
   });
 }
 

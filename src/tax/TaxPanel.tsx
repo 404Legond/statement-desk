@@ -8,7 +8,7 @@ import { saveTransaction } from "../storage/db";
 import type { Category, TaxTreatment, Transaction } from "../types";
 import s from "../styles/PanelPage.module.css";
 import { TAX_LINES } from "./lines";
-import { applyBusinessMark, buildTaxSummary, taxSummaryLines, toTaxCsv, yearBounds } from "./summary";
+import { applyBusinessMark, buildTaxSummary, presentTaxLine, taxSummaryLines, toTaxCsv, yearBounds } from "./summary";
 import styles from "./TaxPanel.module.css";
 
 type Props = {
@@ -127,7 +127,7 @@ export function TaxPanel({ transactions, categories, onChanged }: Props) {
     const lineRows = summary.lines
       .map(
         (line) =>
-          `<tr><td>${escapeHtml(line.form)}</td><td>${escapeHtml(line.line)}</td><td>${escapeHtml(line.label)}</td><td>${line.count}</td><td>${escapeHtml(formatCents(line.cents))}</td></tr>`,
+          `<tr><td>${escapeHtml(line.form)}</td><td>${escapeHtml(line.line)}</td><td>${escapeHtml(presentTaxLine(line).label)}</td><td>${line.count}</td><td>${escapeHtml(formatCents(presentTaxLine(line).cents))}</td></tr>`,
       )
       .join("");
     const html = `<!doctype html><html><head><meta charset="utf-8"><title>Statement Desk tax summary</title>
@@ -279,9 +279,9 @@ export function TaxPanel({ transactions, categories, onChanged }: Props) {
                     <tr key={line.id}>
                       <td>{line.form}</td>
                       <td>{line.line}</td>
-                      <td>{line.label}</td>
+                      <td>{presentTaxLine(line).label}</td>
                       <td className={styles.num}>{line.count}</td>
-                      <td className={styles.num}>{formatCents(line.cents)}</td>
+                      <td className={styles.num}>{formatCents(presentTaxLine(line).cents)}</td>
                     </tr>
                   ))}
                 </tbody>

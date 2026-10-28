@@ -133,7 +133,9 @@ export function classifyTransaction(tx: Transaction, cats: readonly Category[]):
     transaction: tx,
     categoryName: categoryName(cat, tx.category),
     taxLineId,
-    taxLineLabel: line.id === "unmapped" ? "Unmapped — choose a tax line" : `${line.form} line ${line.line} — ${line.label}`,
+    taxLineLabel: line.id === "unmapped"
+      ? "Unmapped — choose a tax line"
+      : `${line.form} line ${line.line} — ${line.label}${line.kind === "contra-income" ? " (subtracted from line 1)" : ""}`,
     treatment,
     deductible: role === "deductible",
     role,
@@ -316,6 +318,14 @@ export function toTaxCsv(summary: TaxSummary): string {
   return "\uFEFF" + lines.join("\r\n") + "\r\n";
 }
 
+/** Contra-income lines (Schedule C line 2) display as a positive amount that is subtracted from line 1. */
+export function presentTaxLine(line: TaxLineTotal): { label: string; cents: Cents } {
+  if (line.kind === "contra-income") {
+    return { label: `${line.label} (subtracted from line 1)`, cents: Math.abs(line.cents) };
+  }
+  return { label: line.label, cents: line.cents };
+}
+
 export function taxSummaryLines(summary: TaxSummary): string[] {
   const range = summary.from || summary.to ? `${summary.from ?? "…"} to ${summary.to ?? "…"}` : "All dates";
   const lines = [
@@ -327,8 +337,11 @@ export function taxSummaryLines(summary: TaxSummary): string[] {
     `Net (income minus deductible expenses): ${formatCents(summary.netProfitCents)}`,
     `Personal income: ${formatCents(summary.personalIncomeCents)}`,
     `Personal expenses: ${formatCents(summary.personalExpenseCents)}`,
-    `Excluded or non-deductible: ${formatCents(summary.excludedCents)}`,
-    `Unspecified personal vs business: ${summary.unspecifiedCount} rows, ${formatCents(summary.unspecifiedCents)}`,
+    `Excluded in: ${formatCents(summary.excludedInCents)}`,
+    `Excluded out: ${formatCents(summary.excludedOutCents)}`,
+    `Unspecified in: ${formatCents(summary.unspecifiedInCents)}`,
+    `Unspecified out: ${formatCents(summary.unspecifiedOutCents)}`,
+    `Unspecified rows: ${summary.unspecifiedCount}`,
     `Needs review: ${summary.needsReviewCount}`,
     `Unmapped categories: ${summary.unmappedCount}`,
     "",
@@ -336,7 +349,8 @@ export function taxSummaryLines(summary: TaxSummary): string[] {
   ];
   if (summary.lines.length === 0) lines.push("No business lines in this range.");
   for (const line of summary.lines) {
-    lines.push(`${line.form} ${line.line}  ${line.label}  ${formatCents(line.cents)}  (${line.count})`);
+    const shown = presentTaxLine(line);
+    lines.push(`${line.form} ${line.line}  ${shown.label}  ${formatCents(shown.cents)}  (${line.count})`);
   }
   lines.push("");
   lines.push("Not tax advice. Confirm every line with your preparer before filing.");

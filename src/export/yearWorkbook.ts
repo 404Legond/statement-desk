@@ -1,7 +1,7 @@
 import ExcelJS from "exceljs";
 import { calendarDate } from "../import/dates";
-import { formatCents } from "../money";
-import { buildTaxSummary, flowOf } from "../tax/summary";
+import { amountCentsOf, formatCents } from "../money";
+import { buildTaxSummary, classifyTransaction, flowOf, presentTaxLine } from "../tax/summary";
 import { categoryTaxLineId, taxLineById } from "../tax/lines";
 import type { Category, Transaction } from "../types";
 
@@ -112,8 +112,9 @@ export async function buildYearWorkbook(
   annual.addRow([]);
   annual.addRow(["Tax line", "Form", "Line", "Total"]);
   for (const line of summary.lines) {
-    const row = annual.addRow([line.label, line.form, line.line]);
-    writeMoney(row.getCell(4), line.cents);
+    const shown = presentTaxLine(line);
+    const row = annual.addRow([shown.label, line.form, line.line]);
+    writeMoney(row.getCell(4), shown.cents);
   }
   annual.addRow([]);
   const figures: [string, number][] = [
@@ -136,11 +137,19 @@ export async function buildYearWorkbook(
 
   const ledger = wb.addWorksheet("Transactions");
   ledger.addRow(["Date", "Month", "Description", "Amount", "Type", "Category", "Tax line", "Business or personal", "Account"]);
+  const classified = new Map(summary.rows.map((row) => [row.transaction.id, row]));
   for (const tx of [...rows].sort((a, b) => calendarDate(a.date).localeCompare(calendarDate(b.date)) || a.id.localeCompare(b.id))) {
     const cat = categories.find((c) => c.id === tx.category);
     const lineId = tx.taxLine || categoryTaxLineId(cat);
     const line = taxLineById(lineId);
-    const signed = tx.type === "income" ? Math.abs(flowOf(tx).inn) : -Math.abs(flowOf(tx).out || flowOf(tx).inn);
+    const raw = flowOf(tx);
+    const magnitude = Math.abs(raw.inn || raw.out);
+    // A legacy negative expenditure is already signed. Show the positive spend, matching the tax amount column.
+    const display = tx.type === "expenditure" && amountCentsOf(tx) < 0 ? magnitude : tx.type === "income" ? magnitude : -magnitude;
+    const treatment = classified.get(tx.id)?.treatment ?? classifyTransaction(tx, categories).treatment;
+    const lineLabel = line.id === "unmapped"
+      ? ""
+      : `${line.form} ${line.line} ${presentTaxLine({ id: line.id, label: line.label, form: line.form, line: line.line, kind: line.kind, cents: 0, count: 0 }).label}`;
     const row = ledger.addRow([
       calendarDate(tx.date),
       MONTHS[monthIndex(tx)] ?? "",
@@ -148,11 +157,11 @@ export async function buildYearWorkbook(
       null,
       tx.type,
       categoryLabel(tx, categories),
-      line.id === "unmapped" ? "" : `${line.form} ${line.line} ${line.label}`,
-      tx.taxTreatment ?? "unspecified",
+      lineLabel,
+      treatment,
       tx.account ?? "",
     ]);
-    writeMoney(row.getCell(4), signed);
+    writeMoney(row.getCell(4), display);
   }
   ledger.getColumn(3).width = 32;
 
