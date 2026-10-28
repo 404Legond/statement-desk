@@ -1,4 +1,4 @@
-import { centsToNumber, detectDecimalStyle, parseMoneyToken, type Cents, type DecimalStyle } from "../money";
+import { centsToNumber, detectDecimalStyle, isNumericAmountText, parseMoneyToken, type Cents, type DecimalStyle } from "../money";
 import { importFingerprint, type TextCandidate } from "./candidates";
 import { detectDateOrder, parseDateToken, type DateOrder } from "./dates";
 import { detectSignConvention, inferType, isCardPayment, type SignConvention } from "./direction";
@@ -32,7 +32,8 @@ const DATE_HEADERS = new Set([
   "date", "transaction date", "posted date", "posting date", "post date", "trans date", "processed date",
 ]);
 const DESC_HEADERS = new Set([
-  "description", "memo", "payee", "name", "narrative", "transaction description", "merchant",
+  "description", "desc", "memo", "payee", "payee name", "name", "narrative",
+  "transaction description", "original description", "merchant", "merchant name",
 ]);
 const AMOUNT_HEADERS = new Set(["amount", "amt", "transaction amount", "value"]);
 const DEBIT_HEADERS = new Set(["debit", "debits", "withdrawal", "withdrawals", "money out", "debit amount"]);
@@ -185,6 +186,87 @@ function cell(row: string[], index: number): string {
   return row[index] ?? "";
 }
 
+function filled(rows: string[][], index: number): string[] {
+  if (index < 0) return [];
+  return rows.map((row) => cell(row, index).trim()).filter(Boolean);
+}
+
+function columnAllAmounts(rows: string[][], index: number): boolean {
+  const values = filled(rows, index);
+  return values.length > 0 && values.every((value) => isNumericAmountText(value));
+}
+
+function columnHasMerchantText(rows: string[][], index: number): boolean {
+  return filled(rows, index).some((value) => /[A-Za-z]{2,}/.test(value) && !isNumericAmountText(value));
+}
+
+const TEXT_RANK = [
+  "payee", "payee name", "merchant", "merchant name", "name", "memo", "narrative",
+  "transaction description", "original description", "description", "desc",
+  "transaction details", "details", "note", "notes", "address",
+];
+
+/**
+ * Bank of America checking files put a summary block above `Date,Description,Amount,Running Bal.`
+ * A shifted or mislabeled file can leave amounts in the description column. Never keep those.
+ */
+function rescueDescription(
+  rows: string[][],
+  headerIndex: number,
+  cols: Cols,
+): { cols: Cols; warning?: string } {
+  const data = rows.slice(headerIndex + 1);
+  if (!columnAllAmounts(data, cols.description)) return { cols };
+  const headers = rows[headerIndex] ?? [];
+  const excluded = new Set(
+    [cols.date, cols.debit, cols.credit, cols.balance, cols.type, cols.description].filter((index) => index >= 0),
+  );
+
+  if (cols.amount >= 0 && columnHasMerchantText(data, cols.amount) && !columnAllAmounts(data, cols.amount)) {
+    return {
+      cols: { ...cols, description: cols.amount, amount: cols.description },
+      warning: "The Description column contained only amounts and Amount contained names, so those columns were swapped.",
+    };
+  }
+
+  let best = -1;
+  let bestRank = TEXT_RANK.length + 1;
+  const width = data.reduce((max, row) => Math.max(max, row.length), headers.length);
+  for (let index = 0; index < width; index++) {
+    if (excluded.has(index) || index === cols.amount) continue;
+    if (!columnHasMerchantText(data, index)) continue;
+    const rank = TEXT_RANK.indexOf(normHeader(headers[index] ?? ""));
+    const score = rank === -1 ? TEXT_RANK.length : rank;
+    if (score < bestRank) {
+      bestRank = score;
+      best = index;
+    }
+  }
+  if (best < 0) return { cols };
+  const label = headers[best]?.trim() || "another text column";
+  return {
+    cols: { ...cols, description: best },
+    warning: `The Description column contained only amounts, so “${label}” was used for merchant names.`,
+  };
+}
+
+function merchantCell(row: string[], cols: Cols, headers: string[]): string {
+  let best = "";
+  let bestRank = TEXT_RANK.length + 1;
+  for (let index = 0; index < row.length; index++) {
+    if (index === cols.date || index === cols.amount || index === cols.debit || index === cols.credit || index === cols.balance) continue;
+    const value = cell(row, index).trim();
+    if (!/[A-Za-z]{2,}/.test(value) || isNumericAmountText(value)) continue;
+    const rank = TEXT_RANK.indexOf(normHeader(headers[index] ?? ""));
+    const score = rank === -1 ? TEXT_RANK.length : rank;
+    if (score < bestRank || (score === bestRank && value.length > best.length)) {
+      bestRank = score;
+      best = value;
+    }
+  }
+  return best;
+}
+
 const OPEN_RE = /\b(opening|beginning|starting)\s+balance\b/i;
 const CLOSE_RE = /\b(closing|ending)\s+balance\b/i;
 
@@ -255,7 +337,10 @@ export function parseBankCsv(text: string, options: ParseCsvOptions = {}): CsvIm
     return empty();
   }
 
-  const { cols } = header;
+  const rescued = rescueDescription(parsed.rows, header.index, header.cols);
+  const cols = rescued.cols;
+  if (rescued.warning) warnings.push(rescued.warning);
+  const headerLabels = parsed.rows[header.index] ?? [];
   const samples: string[] = [];
   for (const row of parsed.rows.slice(header.index + 1)) {
     for (const index of [cols.amount, cols.debit, cols.credit, cols.balance]) {
@@ -310,6 +395,7 @@ export function parseBankCsv(text: string, options: ParseCsvOptions = {}): CsvIm
     detailsType: DirectionLabel | null;
     labelType: DirectionLabel | null;
     blankType: boolean;
+    issue?: string;
   };
 
   const drafts: Draft[] = [];
@@ -317,7 +403,16 @@ export function parseBankCsv(text: string, options: ParseCsvOptions = {}): CsvIm
 
   dataRows.forEach((row, offset) => {
     const line = header.index + offset + 2;
-    const description = cell(row, cols.description).trim();
+    let description = cell(row, cols.description).trim();
+    let rowIssue: string | undefined;
+    if (isNumericAmountText(description)) {
+      const alt = merchantCell(row, cols, headerLabels);
+      if (alt) description = alt;
+      else {
+        description = "";
+        rowIssue = "Description looked like an amount, and no merchant name was found.";
+      }
+    }
     const dateRaw = cell(row, cols.date).trim();
     const kind = balanceKind(description);
     if (kind) {
@@ -337,7 +432,7 @@ export function parseBankCsv(text: string, options: ParseCsvOptions = {}): CsvIm
       });
       return;
     }
-    if (!description) {
+    if (!description && !rowIssue) {
       errors.push({ line, message: "Missing a description." });
       return;
     }
@@ -402,6 +497,7 @@ export function parseBankCsv(text: string, options: ParseCsvOptions = {}): CsvIm
       detailsType,
       labelType,
       blankType,
+      issue: rowIssue,
     });
   });
 
@@ -464,10 +560,10 @@ export function parseBankCsv(text: string, options: ParseCsvOptions = {}): CsvIm
       amount: centsToNumber(cents),
       amountCents: cents,
       type,
-      confidence: issue ? "low" : d.description.length >= 3 ? "medium" : "low",
-      keep: !issue,
+      confidence: issue || d.issue ? "low" : d.description.length >= 3 ? "medium" : "low",
+      keep: !issue && !d.issue,
       transfer,
-      issue,
+      issue: d.issue ?? issue,
     };
     candidate.importKey = importFingerprint(candidate);
     return candidate;

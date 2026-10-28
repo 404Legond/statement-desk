@@ -324,7 +324,10 @@ export function ImportPanel({ onCommitted }: Props = {}) {
       setActiveStep(3);
       const parsedText = parseStatementText(extracted.fullText, { dateOrder: dateOrderRef.current });
       setWarnings(parsedText.warnings);
-      setAmountMode({ kind: "magnitude" });
+      setAmountMode(parsedText.amountMode ?? { kind: "magnitude" });
+      if (parsedText.accountKind) setAccountKind(parsedText.accountKind);
+      setDateOrderLabel(parsedText.dateOrder);
+      dateOrderRef.current = parsedText.dateOrder;
       setOpeningCents(parsedText.openingCents);
       setClosingCents(parsedText.closingCents);
       const marked = annotateDuplicates(stampAccount(parsedText.candidates), existing, tombstonesRef.current);
@@ -882,18 +885,7 @@ export function ImportPanel({ onCommitted }: Props = {}) {
           })}
         </ol>
 
-        <h2 className={styles.h}>Tips</h2>
-        <ul className={styles.facts}>
-          <li>
-            <strong>Best files:</strong> text PDFs or CSVs with clear dates and amounts.
-          </li>
-          <li>
-            <strong>Review:</strong> edit types and categories before you confirm.
-          </li>
-          <li>
-            Uncertain rows stay <span className={styles.pill}>Needs review</span> after confirm.
-          </li>
-        </ul>
+        <p className={styles.privacyLine}>Stays on this device.</p>
 
         <label className={styles.accountField}>
           <span>Account name on imported rows</span>
@@ -919,36 +911,47 @@ export function ImportPanel({ onCommitted }: Props = {}) {
           Keep original statement file on this computer
         </label>
 
-        <button
-          type="button"
-          className={styles.primary}
-          disabled={!file || busy || processState === "confirmed"}
-          onClick={() => void process()}
-        >
-          {busy && processState === "extracting"
-            ? "Extracting…"
-            : busy
-              ? "Working…"
-              : candidates.length
-                ? "Re-process statement"
-                : "Process statement"}
-        </button>
-
-        <button
-          type="button"
-          className={styles.secondary}
-          disabled={!keptCount || busy || blankKept > 0 || processState === "confirmed"}
-          aria-keyshortcuts="Control+Enter Meta+Enter"
-          onClick={() => setPendingConfirm(true)}
-        >
-          {processState === "confirmed"
-            ? `Confirmed ${confirmedCount} to ledger`
-            : `Confirm ${keptCount || ""} to ledger`.replace(/\s+/g, " ").trim()}
-        </button>
-        <p className={styles.kbd}>
-          <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>Enter</kbd> processes, then confirms · <kbd>Esc</kbd> cancels.
-          Invalid dates or amounts revert on blur.
-        </p>
+        <div className={styles.actions}>
+          {candidates.length > 0 ? (
+            <button
+              type="button"
+              className={styles.primary}
+              disabled={!keptCount || busy || blankKept > 0 || processState === "confirmed"}
+              aria-keyshortcuts="Control+Enter Meta+Enter"
+              onClick={() => setPendingConfirm(true)}
+            >
+              {processState === "confirmed"
+                ? `Confirmed ${confirmedCount} to ledger`
+                : `Confirm ${keptCount || ""} to ledger`.replace(/\s+/g, " ").trim()}
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className={candidates.length > 0 ? styles.secondary : styles.primary}
+            disabled={!file || busy || processState === "confirmed"}
+            onClick={() => void process()}
+          >
+            {busy && processState === "extracting"
+              ? "Extracting…"
+              : busy
+                ? "Working…"
+                : candidates.length
+                  ? "Re-process statement"
+                  : "Process statement"}
+          </button>
+          {candidates.length === 0 ? (
+            <button
+              type="button"
+              className={styles.secondary}
+              disabled
+            >
+              Confirm to ledger
+            </button>
+          ) : null}
+          <p className={styles.kbd}>
+            <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>Enter</kbd> processes, then confirms. <kbd>Esc</kbd> cancels.
+          </p>
+        </div>
       </aside>
 
       {pendingConfirm ? (

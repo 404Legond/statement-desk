@@ -153,3 +153,13 @@ export function sumCents(values: readonly Cents[]): Cents {
   for (const v of values) total += v;
   return total;
 }
+
+/**
+ * True when the entire cell is a money amount (`-12.03`, `$1,234.56`, `12.03-`).
+ * Reference numbers and check numbers without a decimal are not amounts.
+ */
+export function isNumericAmountText(raw: string): boolean {
+  const t = raw.trim().replace(/\s+/g, "");
+  if (!t || /[A-Za-z]/.test(t)) return false;
+  return /^-?\$?\(?\d{1,3}(?:,\d{3})*\.\d{2}\)?$/.test(t) || /^-?\d+\.\d{2}-?$/.test(t);
+}
