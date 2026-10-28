@@ -110,7 +110,7 @@ export function StorageSection() {
         <dt>Last backup</dt><dd className={lastBackup ? "" : styles.kvWarn}>{fmt(lastBackup)}</dd>
       </dl>
 
-      <div className={styles.subBlock}>
+      <div className={styles.subBlock} id="sd-backup">
         <label className={styles.check}>
           <input type="checkbox" checked={encrypt} onChange={(e) => setEncrypt(e.target.checked)} />
           <span>Encrypt with a passphrase (recommended)</span>
@@ -143,7 +143,7 @@ export function StorageSection() {
         </div>
       </div>
 
-      <div className={styles.subBlock}>
+      <div className={styles.subBlock} id="sd-restore">
         <span className={styles.label}>Restore from file</span>
         <p className={styles.fieldHint}>Restoring replaces all current transactions, categories and rules. Back up first if unsure.</p>
         {!restore && (
@@ -190,7 +190,7 @@ export function StorageSection() {
         )}
       </div>
 
-      <div className={styles.subBlock}>
+      <div className={styles.subBlock} id="sd-erase">
         <span className={styles.label}>Erase everything</span>
         <p className={styles.fieldHint}>Removes transactions, categories, rules, statement files, and the audit log from this browser. Download a backup first if you might need them.</p>
         {eraseArmed ? (
