@@ -6,6 +6,8 @@ describe("Statement Desk scaffold", () => {
     expect(DEFAULT_CATEGORIES.length).toBeGreaterThanOrEqual(10);
     expect(DEFAULT_CATEGORIES.some((c) => c.name === "Paycheck")).toBe(true);
     expect(DEFAULT_CATEGORIES.some((c) => c.name === "Groceries")).toBe(true);
+    expect(DEFAULT_CATEGORIES.some((c) => c.id === "supplies-and-materials")).toBe(true);
+    expect(DEFAULT_CATEGORIES.some((c) => c.id === "phone-and-internet")).toBe(true);
   });
 
   it("keeps amounts typed as positive numbers in the domain model", () => {

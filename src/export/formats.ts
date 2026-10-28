@@ -1,8 +1,17 @@
+import { DEFAULT_CATEGORIES } from "../categories/defaults";
 import type { Transaction } from "../types";
+import {
+  BUILTIN_TAX_LINES,
+  expenseLineIds,
+  resolveTaxLineId,
+} from "../reports/taxLines";
+import { buildXlsxWorkbook, type CellInput, type SheetSpec, type XlsxStyle } from "./xlsxZip";
 
 export type ExportFormat = "csv" | "xlsx" | "pdf" | "json" | "qb-csv";
 
 const HEADERS = ["Date", "Description", "Amount", "Type", "Category", "Account", "Needs review"] as const;
+
+const CATEGORY_LABELS = new Map(DEFAULT_CATEGORIES.map((c) => [c.id, c.name]));
 
 function sorted(txns: Transaction[]): Transaction[] {
   return [...txns].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
@@ -13,16 +22,50 @@ function csvEscape(v: string): string {
   return v;
 }
 
+/** Prefer the human label (Vehicle / business mileage) over the slug id. */
+export function categoryLabel(categoryId: string | undefined | null): string {
+  const raw = (categoryId ?? "").trim();
+  if (!raw) return "";
+  return CATEGORY_LABELS.get(raw) ?? raw;
+}
+
 function row(t: Transaction): string[] {
   return [
     t.date,
     t.description,
     t.amount.toFixed(2),
     t.type,
-    t.category,
+    categoryLabel(t.category),
     t.account ?? "",
     t.needsReview ? "yes" : "no",
   ];
+}
+
+function money(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+/** Roll spend into tax I&E lines — Vehicle, Advertising, Insurance, Phone, … */
+export function spendByTaxCategory(txns: Transaction[]): { id: string; label: string; amount: number }[] {
+  const spendRows = txns.filter((t) => t.type === "expenditure");
+  const byLine = new Map<string, number>();
+  for (const t of spendRows) {
+    const lineId = resolveTaxLineId(t, CATEGORY_LABELS);
+    byLine.set(lineId, (byLine.get(lineId) ?? 0) + t.amount);
+  }
+  const expenseIds = expenseLineIds(BUILTIN_TAX_LINES);
+  const out: { id: string; label: string; amount: number }[] = [];
+  for (const id of expenseIds) {
+    const label = BUILTIN_TAX_LINES.find((l) => l.id === id)?.label ?? id;
+    out.push({ id, label, amount: byLine.get(id) ?? 0 });
+  }
+  for (const [id, amount] of byLine) {
+    if (expenseIds.includes(id)) continue;
+    const label =
+      BUILTIN_TAX_LINES.find((l) => l.id === id)?.label ?? (categoryLabel(id) || id);
+    out.push({ id, label, amount });
+  }
+  return out;
 }
 
 /** Flat ledger CSV (UTF-8 with BOM for Excel). */
@@ -60,180 +103,144 @@ export function toJsonBackup(txns: Transaction[]): string {
   );
 }
 
-function xmlEscape(s: string): string {
-  return s
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
-
-/** Minimal Office Open XML .xlsx (one sheet, stored ZIP, no compression). */
-export function toXlsx(txns: Transaction[]): Uint8Array {
-  const rows = [HEADERS as unknown as string[], ...sorted(txns).map(row)];
-  const sheetRows = rows
-    .map((cells, r) => {
-      const cxml = cells
-        .map((val, c) => {
-          const ref = colName(c) + (r + 1);
-          const isNum = r > 0 && c === 2 && /^-?\d+(\.\d+)?$/.test(val);
-          if (isNum) {
-            return `<c r="${ref}"><v>${val}</v></c>`;
-          }
-          return `<c r="${ref}" t="inlineStr"><is><t>${xmlEscape(val)}</t></is></c>`;
-        })
-        .join("");
-      return `<row r="${r + 1}">${cxml}</row>`;
-    })
-    .join("");
-
-  const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${sheetRows}</sheetData></worksheet>`;
-
-  const workbook = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Ledger" sheetId="1" r:id="rId1"/></sheets></workbook>`;
-
-  const wbRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`;
-
-  const rels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`;
-
-  const contentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`;
-
-  return zipStore([
-    { name: "[Content_Types].xml", data: contentTypes },
-    { name: "_rels/.rels", data: rels },
-    { name: "xl/workbook.xml", data: workbook },
-    { name: "xl/_rels/workbook.xml.rels", data: wbRels },
-    { name: "xl/worksheets/sheet1.xml", data: sheet },
-  ]);
-}
-
-function colName(i: number): string {
-  let n = i;
-  let s = "";
-  do {
-    s = String.fromCharCode(65 + (n % 26)) + s;
-    n = Math.floor(n / 26) - 1;
-  } while (n >= 0);
-  return s;
-}
-
-function crc32(buf: Uint8Array): number {
-  let c = ~0;
-  for (let i = 0; i < buf.length; i++) {
-    c ^= buf[i];
-    for (let k = 0; k < 8; k++) c = c & 1 ? (c >>> 1) ^ 0xedb88320 : c >>> 1;
-  }
-  return ~c >>> 0;
-}
-
-function u16(n: number): Uint8Array {
-  const b = new Uint8Array(2);
-  new DataView(b.buffer).setUint16(0, n, true);
-  return b;
-}
-function u32(n: number): Uint8Array {
-  const b = new Uint8Array(4);
-  new DataView(b.buffer).setUint32(0, n, true);
-  return b;
-}
-
-function zipStore(files: { name: string; data: string }[]): Uint8Array {
-  const enc = new TextEncoder();
-  const locals: Uint8Array[] = [];
-  const centrals: Uint8Array[] = [];
-  let offset = 0;
-  for (const f of files) {
-    const name = enc.encode(f.name);
-    const data = enc.encode(f.data);
-    const crc = crc32(data);
-    const local = concat([
-      u32(0x04034b50),
-      u16(20),
-      u16(0),
-      u16(0),
-      u16(0),
-      u16(0),
-      u32(crc),
-      u32(data.length),
-      u32(data.length),
-      u16(name.length),
-      u16(0),
-      name,
-      data,
-    ]);
-    const central = concat([
-      u32(0x02014b50),
-      u16(20),
-      u16(20),
-      u16(0),
-      u16(0),
-      u16(0),
-      u16(0),
-      u32(crc),
-      u32(data.length),
-      u32(data.length),
-      u16(name.length),
-      u16(0),
-      u16(0),
-      u16(0),
-      u16(0),
-      u32(0),
-      u32(offset),
-      name,
-    ]);
-    locals.push(local);
-    centrals.push(central);
-    offset += local.length;
-  }
-  const centralDir = concat(centrals);
-  const end = concat([
-    u32(0x06054b50),
-    u16(0),
-    u16(0),
-    u16(files.length),
-    u16(files.length),
-    u32(centralDir.length),
-    u32(offset),
-    u16(0),
-  ]);
-  return concat([...locals, centralDir, end]);
-}
-
-function concat(parts: Uint8Array[]): Uint8Array {
-  const n = parts.reduce((a, p) => a + p.length, 0);
-  const out = new Uint8Array(n);
-  let o = 0;
-  for (const p of parts) {
-    out.set(p, o);
-    o += p.length;
-  }
-  return out;
-}
-
-/** Simple text PDF summary: totals + line items. */
-export function toPdfSummary(txns: Transaction[]): Uint8Array {
+function ledgerCategorySummarySheet(txns: Transaction[]): SheetSpec {
   const list = sorted(txns);
   const income = list.filter((t) => t.type === "income").reduce((s, t) => s + t.amount, 0);
-  const spend = list.filter((t) => t.type === "expenditure").reduce((s, t) => s + t.amount, 0);
-  const lines = [
+  const categories = spendByTaxCategory(list);
+  const spend = categories.reduce((s, c) => s + c.amount, 0);
+  const cell = (v: string | number | null, s?: XlsxStyle): CellInput => (s ? { v, s } : v);
+
+  const rows: CellInput[][] = [
+    [cell("Ledger summary by category", "title"), cell(null, "title"), cell(null, "title")],
+    [
+      cell("Line items for Vehicle, Advertising, Insurance, Phone, etc. — then totals.", "meta"),
+      cell(null, "meta"),
+      cell(null, "meta"),
+    ],
+    [null, null, null],
+    [cell("Category", "colHeader"), cell("Amount", "colHeader"), cell("Notes", "colHeader")],
+    [cell("INCOME", "section"), cell(null, "section"), cell(null, "section")],
+    [cell("Income", "labelIndent"), cell(money(income), "money"), cell("", "note")],
+    [cell("Total income", "totalLabel"), cell(money(income), "moneyTotal"), cell("", "totalLabel")],
+    [null, null, null],
+    [cell("EXPENSES", "section"), cell(null, "section"), cell(null, "section")],
+  ];
+
+  for (const c of categories) {
+    rows.push([
+      cell(c.label, "labelIndent"),
+      cell(money(c.amount), "money"),
+      cell("", "note"),
+    ]);
+  }
+  rows.push(
+    [cell("Total expenses", "totalLabel"), cell(money(spend), "moneyTotal"), cell("", "totalLabel")],
+    [null, null, null],
+    [
+      cell("Income minus expenses", "netLabel"),
+      cell(money(income - spend), "moneyNet"),
+      cell("", "netLabel"),
+    ],
+    [null, null, null],
+    [cell(`${list.length} transaction${list.length === 1 ? "" : "s"} · Generated by Statement Desk`, "footer")],
+  );
+
+  return {
+    name: "By category",
+    rows,
+    cols: [42, 16, 14],
+    merges: ["A1:C1", "A2:C2"],
+  };
+}
+
+/** Editable Excel workbook: category line-item summary + full Ledger. */
+export function toXlsx(txns: Transaction[]): Uint8Array {
+  const ledgerRows: CellInput[][] = [
+    HEADERS.map((h) => ({ v: h, s: "colHeader" as const })),
+    ...sorted(txns).map((t) => [
+      t.date,
+      t.description,
+      money(t.amount),
+      t.type === "income" ? "Income" : "Spend",
+      categoryLabel(t.category),
+      t.account ?? "",
+      t.needsReview ? "yes" : "no",
+    ]),
+  ];
+  return buildXlsxWorkbook([
+    ledgerCategorySummarySheet(txns),
+    {
+      name: "Ledger",
+      rows: ledgerRows,
+      cols: [12, 36, 12, 10, 28, 14, 12],
+    },
+  ]);
+}
+
+/**
+ * Plain-text body for the PDF summary (exported for tests).
+ * Spend is broken out by tax I&E lines (Vehicle, Advertising, …) before any total.
+ */
+export function buildPdfSummaryLines(
+  txns: Transaction[],
+  exportedAt = new Date().toISOString().slice(0, 10),
+): string[] {
+  const list = sorted(txns);
+  const incomeRows = list.filter((t) => t.type === "income");
+  const spendRows = list.filter((t) => t.type === "expenditure");
+  const income = incomeRows.reduce((s, t) => s + t.amount, 0);
+  const spend = spendRows.reduce((s, t) => s + t.amount, 0);
+
+  const byLine = new Map<string, number>();
+  for (const t of spendRows) {
+    const lineId = resolveTaxLineId(t);
+    byLine.set(lineId, (byLine.get(lineId) ?? 0) + t.amount);
+  }
+
+  const expenseIds = expenseLineIds(BUILTIN_TAX_LINES);
+  const lines: string[] = [
     "Statement Desk — Summary",
-    `Exported: ${new Date().toISOString().slice(0, 10)}`,
+    `Exported: ${exportedAt}`,
     `Income: ${income.toFixed(2)}`,
-    `Expenditures: ${spend.toFixed(2)}`,
+    "",
+    "Expenditures by category",
+  ];
+  for (const id of expenseIds) {
+    const label = BUILTIN_TAX_LINES.find((l) => l.id === id)?.label ?? id;
+    const amount = byLine.get(id) ?? 0;
+    lines.push(`  ${label}: ${amount.toFixed(2)}`);
+  }
+  // Any unexpected line ids (should be rare) after the guideline list.
+  for (const [id, amount] of byLine) {
+    if (expenseIds.includes(id)) continue;
+    const label = BUILTIN_TAX_LINES.find((l) => l.id === id)?.label ?? id;
+    lines.push(`  ${label}: ${amount.toFixed(2)}`);
+  }
+  lines.push(
+    `Expenditures total: ${spend.toFixed(2)}`,
     `Net: ${(income - spend).toFixed(2)}`,
     `Transactions: ${list.length}`,
     "",
-    ...list.slice(0, 80).map(
-      (t) =>
-        `${t.date}  ${t.type === "income" ? "+" : "-"}${t.amount.toFixed(2).padStart(10)}  ${t.description.slice(0, 48)}`,
-    ),
-  ];
-  if (list.length > 80) lines.push(`… and ${list.length - 80} more`);
+  );
+  // Leave room for the category block on a single PDF page (~48 lines).
+  const txnBudget = Math.max(0, 48 - lines.length - 1);
+  const shown = list.slice(0, txnBudget);
+  for (const t of shown) {
+    const cat = categoryLabel(t.category) || "—";
+    const sign = t.type === "income" ? "+" : "-";
+    lines.push(
+      `${t.date}  ${sign}${t.amount.toFixed(2).padStart(10)}  [${cat.slice(0, 22)}]  ${t.description.slice(0, 36)}`,
+    );
+  }
+  if (list.length > shown.length) {
+    lines.push(`… and ${list.length - shown.length} more (use CSV/XLSX for full ledger)`);
+  }
+  return lines;
+}
 
+/** Text PDF summary: category line items, then totals, then transactions. */
+export function toPdfSummary(txns: Transaction[]): Uint8Array {
+  const lines = buildPdfSummaryLines(txns);
   const content = lines
     .map((line, i) => `BT /F1 10 Tf 40 ${750 - i * 14} Td (${pdfEscape(line)}) Tj ET`)
     .join("\n");

@@ -1,7 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { BrandMark } from "../brand/BrandMark";
 import { initials, useProfile } from "../profile/profile";
 import { ProfileSheet } from "../profile/ProfileSheet";
+import { SaveIndicator } from "../storage/SaveIndicator";
+import type { SaveStatus } from "../storage/autosave";
 import styles from "./AppShell.module.css";
 
 type NavId = "home" | "ledger" | "import" | "categories" | "export";
@@ -9,18 +12,15 @@ type NavId = "home" | "ledger" | "import" | "categories" | "export";
 type Props = {
   active: NavId;
   onNavigate: (id: NavId) => void;
-  savedLabel: string;
-  savedRecently: boolean;
-  savedOk?: boolean;
-  /** Write status: "saving" while IndexedDB writes are in flight, "error" when one failed. */
-  saveState?: "idle" | "saving" | "error";
-  onRetrySave?: () => void;
   reviewCount?: number;
   children: ReactNode;
   onImportClick?: () => void;
   searchQuery?: string;
   onSearchChange?: (q: string) => void;
   onAdd?: (type: "income" | "expenditure") => void;
+  saveStatus?: SaveStatus;
+  lastSavedAt?: string | null;
+  onSaveRetry?: () => void;
 };
 
 const TOP_NAV: { id: NavId | "create"; label: string; icon: "plus" | "home" }[] = [
@@ -28,28 +28,28 @@ const TOP_NAV: { id: NavId | "create"; label: string; icon: "plus" | "home" }[] 
   { id: "home", label: "Home", icon: "home" },
 ];
 
-const PINNED: { id: NavId; label: string; tone: "green" | "teal" | "navy" | "blue" }[] = [
-  { id: "ledger", label: "Ledger", tone: "green" },
-  { id: "import", label: "Import", tone: "teal" },
-  { id: "categories", label: "Categories", tone: "navy" },
-  { id: "export", label: "Export", tone: "blue" },
+const PINNED: { id: NavId; label: string; icon: string }[] = [
+  { id: "ledger", label: "Ledger", icon: "ledger" },
+  { id: "import", label: "Import", icon: "import" },
+  { id: "categories", label: "Categories", icon: "categories" },
+  { id: "export", label: "Export", icon: "export" },
 ];
 
 function Icon({ name }: { name: string }) {
-  const common = { width: 22, height: 22, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.7, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
+  const common = { width: 24, height: 24, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.9, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
   switch (name) {
     case "plus":
-      return <svg {...common} width={24} height={24}><circle cx="12" cy="12" r="9" strokeWidth={1.6} /><path d="M12 8v8M8 12h8" strokeWidth={2} /></svg>;
+      return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>;
     case "home":
-      return <svg {...common}><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></svg>;
+      return <svg {...common}><rect x="3" y="3" width="8" height="8" rx="1.5" /><rect x="13" y="3" width="8" height="8" rx="1.5" /><rect x="3" y="13" width="8" height="8" rx="1.5" /><rect x="13" y="13" width="8" height="8" rx="1.5" /></svg>;
     case "feed":
       return <svg {...common}><path d="M5 19a2 2 0 0 1 2-2 12 12 0 0 1 12-12" /><path d="M5 13a8 8 0 0 1 8-8" /><circle cx="6" cy="18" r="1.5" fill="currentColor" stroke="none" /></svg>;
     case "ledger":
-      return <svg {...common}><path d="M4 6h16M4 12h16M4 18h10" /><path d="M16 16l2 2 4-4" /></svg>;
+      return <svg {...common}><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M8 8h8M8 12h8M8 16h5" /></svg>;
     case "import":
       return <svg {...common}><path d="M12 3v12M8 11l4 4 4-4" /><path d="M4 19h16" /></svg>;
     case "categories":
-      return <svg {...common}><path d="M4 6h16M4 12h10M4 18h14" /></svg>;
+      return <svg {...common}><path d="M4 7h16M4 12h16M4 17h10" /><circle cx="18.5" cy="17" r="1.6" fill="currentColor" stroke="none" /></svg>;
     case "export":
       return <svg {...common}><path d="M12 21V9M8 13l4-4 4 4" /><path d="M4 5h16" /></svg>;
     case "search":
@@ -68,8 +68,9 @@ function Icon({ name }: { name: string }) {
 }
 
 export function AppShell({
-  active, onNavigate, savedLabel, savedRecently, savedOk = false, saveState = "idle", onRetrySave, reviewCount = 0,
+  active, onNavigate, reviewCount = 0,
   children, onImportClick, searchQuery = "", onSearchChange, onAdd,
+  saveStatus = "idle", lastSavedAt = null, onSaveRetry,
 }: Props) {
   const [createOpen, setCreateOpen] = useState(false);
   const createRef = useRef<HTMLDivElement>(null);
@@ -89,6 +90,7 @@ export function AppShell({
     return () => document.removeEventListener("keydown", k);
   }, []);
   const avatarText = initials(profile.displayName);
+  const avatarPhoto = profile.avatarDataUrl;
   useLayoutEffect(() => {
     if (!createOpen) return;
     const place = () => {
@@ -135,16 +137,20 @@ export function AppShell({
     : "Export";
   const pageSub =
     active === "ledger" ? "Income and expenditures — edit cells inline, flag rows for review."
-    : active === "import" ? "Drop a statement. Extraction runs on this device — nothing is uploaded."
-    : active === "categories" ? "Suggest-only rules never overwrite a category you already set."
-    : active === "export" ? "Downloads are generated in this browser. Nothing is uploaded."
+    : active === "import" ? "Select a statement, extract lines, review, then confirm to the ledger."
+    : active === "categories" ? "Rules fill empty categories only — never overwrite one you set."
+    : active === "export" ? "Tax statements and ledger downloads for the scope you choose."
     : null;
 
   return (
     <div className={styles.shell}>
       <header className={styles.topbar}>
         <div className={styles.brandBlock}>
-          <span className={styles.mark} aria-hidden>SD</span>
+          <span className={styles.mark} aria-hidden>
+            <BrandMark size={28} />
+          </span>
+          <span className={styles.wordmark}>Statement Desk</span>
+          <span className={styles.brandRule} aria-hidden />
           <button type="button" className={styles.workspace} aria-haspopup="dialog" onClick={() => setProfileOpen(true)}>
             <span className={styles.workspaceName}>{profile.workspaceName || "Personal workspace"}</span>
             <Icon name="chevron" />
@@ -156,7 +162,7 @@ export function AppShell({
           <input
             ref={searchRef}
             type="search"
-            placeholder="Search transactions, merchants, and more"
+            placeholder="Search transactions, accounts, and categories"
             value={searchQuery}
             onChange={(e) => onSearchChange?.(e.target.value)}
             aria-label="Search transactions"
@@ -165,26 +171,17 @@ export function AppShell({
         </label>
 
         <div className={styles.topbarRight}>
-          <span
-            className={`${styles.saved} ${saveState === "idle" && savedOk ? styles.savedOk : ""} ${saveState === "idle" && savedRecently ? styles.savedPulse : ""} ${saveState === "saving" ? styles.savedBusy : ""} ${saveState === "error" ? styles.savedError : ""}`}
-            role="status"
-            aria-live="polite"
-          >
-            <span className={styles.savedDot} aria-hidden />
-            {savedLabel}
-            {saveState === "error" && onRetrySave && (
-              <button type="button" className={styles.savedRetry} onClick={onRetrySave}>Retry</button>
-            )}
-          </span>
-          <span className={styles.topbarDivider} aria-hidden />
-          <button type="button" className={`${styles.iconBtn} ${profileOpen ? styles.iconBtnActive : ""}`}
-            aria-label="Settings" title="Settings" aria-haspopup="dialog" onClick={() => setProfileOpen(true)}>
-            <Icon name="gear" />
-          </button>
+          <SaveIndicator status={saveStatus} lastSavedAt={lastSavedAt} onRetry={onSaveRetry} />
           <button type="button" className={styles.avatar} onClick={() => setProfileOpen(true)}
-            aria-label={profile.displayName ? `Profile: ${profile.displayName}` : "Set up profile"}
-            title={profile.displayName || "Set your name"}>
-            {avatarText || <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></svg>}
+            aria-label={profile.displayName ? `Profile: ${profile.displayName}` : "Open profile"}
+            title={profile.displayName || "Profile"}>
+            {avatarPhoto ? (
+              <img src={avatarPhoto} alt="" className={styles.avatarImg} />
+            ) : avatarText ? (
+              avatarText
+            ) : (
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></svg>
+            )}
           </button>
         </div>
       </header>
@@ -219,7 +216,6 @@ export function AppShell({
                         const n = (i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
                         items[n]?.focus();
                       }}>
-                      <p className={styles.createMenuLabel} id="sd-create-label">New</p>
                       {CREATE_ITEMS.map((ci) => (
                         <button key={ci.label} type="button" role="menuitem" className={styles.createItem}
                           onClick={() => runCreate(ci.run)}>
@@ -249,8 +245,7 @@ export function AppShell({
           })}
         </nav>
 
-        <p className={styles.pinnedLabel}>Apps</p>
-        <nav className={styles.navPinned}>
+        <nav className={styles.navPinned} aria-label="Workspace">
           {PINNED.map((item) => (
             <button
               key={item.id}
@@ -260,8 +255,8 @@ export function AppShell({
               onClick={() => onNavigate(item.id)}
               title={item.label}
             >
-              <span className={`${styles.pinDot} ${styles[`tone_${item.tone}`]}`} aria-hidden>
-                <Icon name={item.id} />
+              <span className={styles.navIcon} aria-hidden>
+                <Icon name={item.icon} />
               </span>
               <span className={styles.navLabel}>{item.label}</span>
               {item.id === "ledger" && reviewCount > 0 ? (
@@ -273,9 +268,6 @@ export function AppShell({
           ))}
         </nav>
 
-        <div className={styles.sidebarFoot}>
-          <p className={styles.privacyHint}>Private · local only</p>
-        </div>
       </aside>
 
       <main className={styles.main} data-page={active}>

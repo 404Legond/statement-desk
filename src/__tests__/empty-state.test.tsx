@@ -21,11 +21,14 @@ describe("empty DB — no demo data", () => {
   it("Home shows onboarding CTAs and no money figures", () => {
     const { container } = render(<Home transactions={[]} onNavigate={vi.fn()} onAdd={vi.fn()} />);
     expect(screen.getByText("Bring in your first statement")).toBeTruthy();
+    expect(screen.getByText("Get started")).toBeTruthy();
     expect(screen.getByText(/Cash flow by month will chart here/)).toBeTruthy();
     expect(container.textContent).not.toMatch(/\$\d/);
     expect(container.textContent).not.toMatch(/sample/i);
-    expect(screen.getByText("Private by design")).toBeTruthy();
-    expect(screen.getByText("Quick actions")).toBeTruthy();
+    expect(screen.queryByText("Quick actions")).toBeNull();
+    expect(screen.queryByText("New")).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Import statement" }).length).toBeGreaterThan(0);
+    expect(screen.queryByText("Private by design")).toBeNull();
     expect(screen.getByText(/No transactions yet/)).toBeTruthy();
   });
   it("Home treats orphan blank Add-rows as empty (no charts / review queue)", () => {

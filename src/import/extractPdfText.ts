@@ -1,4 +1,5 @@
 import * as pdfjs from "pdfjs-dist";
+import { smartGuess } from "./classifyType";
 
 /** Local-only PDF text extract via pdf.js. Nothing leaves the browser. */
 
@@ -52,6 +53,8 @@ export type TextCandidate = {
   description: string;
   amount: number;
   type: "income" | "expenditure";
+  /** Suggested ledger category id (Fees, Supply, Sub, Gen Exp, …). */
+  category: string;
   confidence: "low" | "medium";
   keep: boolean;
   /** True when date+amount+type+description match an existing ledger row. */
@@ -100,19 +103,14 @@ export function candidatesFromText(fullText: string): TextCandidate[] {
     let desc = trimmed.replace(dm[0], " ").replace(am[0], " ").replace(/\s+/g, " ").trim();
     if (desc.length < 2) desc = trimmed;
     n += 1;
-    const incomeHint =
-      /\b(deposit|payroll|salary|refund|interest|credit|direct\s*dep|ach\s*credit|wire\s*in)\b/i.test(
-        desc,
-      );
-    // Bank PDF lines are usually abs amounts; default spend unless sign or wording says credit.
-    const type: TextCandidate["type"] =
-      amountRaw < 0 || incomeHint ? "income" : "expenditure";
+    const guess = smartGuess(desc, amountRaw);
     out.push({
       key: `pdf-${n}`,
       date,
       description: desc.slice(0, 160),
       amount: Math.abs(amountRaw),
-      type,
+      type: guess.type,
+      category: guess.category,
       confidence: desc.length >= 3 ? "medium" : "low",
       keep: true,
     });

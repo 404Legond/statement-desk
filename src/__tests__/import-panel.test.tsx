@@ -11,6 +11,12 @@ vi.mock("../storage/db", () => ({
   listTransactions: vi.fn(async () => []),
 }));
 
+vi.mock("../storage/importDraft", () => ({
+  loadImportDraft: vi.fn(async () => null),
+  saveImportDraft: vi.fn(async () => undefined),
+  clearImportDraft: vi.fn(async () => undefined),
+}));
+
 vi.mock("../import/extractPdfText", () => ({
   extractPdfText: vi.fn(async () => ({ pageCount: 1, fullText: "" })),
   candidatesFromText: vi.fn(() => []),
@@ -27,11 +33,11 @@ describe("ImportPanel — guided local import", () => {
   it("starts with honest empty extract table and disabled Process", () => {
     render(<ImportPanel />);
     expect(screen.getByText("How import works")).toBeTruthy();
-    expect(screen.getByText(/Private on this device/)).toBeTruthy();
-    expect(screen.getAllByText(/Leaves device/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText(/Private on this device/i)).toBeNull();
+    expect(screen.queryByText(/Leaves device/i)).toBeNull();
     expect(screen.getByRole("button", { name: /Choose file/i })).toBeTruthy();
     expect(screen.getByLabelText(/What you need/i)).toBeTruthy();
-    expect(screen.getByText(/pdf\.js reads text on this device/i)).toBeTruthy();
+    expect(screen.getByText(/Pull date, description, and amount lines/i)).toBeTruthy();
     expect(screen.getByText(/Only kept rows reach the ledger/i)).toBeTruthy();
     const btn = screen.getByRole("button", { name: /Process statement/i }) as HTMLButtonElement;
     expect(btn.disabled).toBe(true);

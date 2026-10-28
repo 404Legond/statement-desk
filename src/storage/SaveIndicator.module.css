@@ -1,0 +1,28 @@
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--sd-border);
+  background: var(--sd-surface-muted, #f4f5f8);
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--sd-ink-muted);
+  white-space: nowrap;
+}
+.busy { color: var(--sd-link, #0077c5); border-color: #c5dcf0; background: #f0f7fc; }
+.ok { color: var(--sd-accent-dark, #1e7a14); border-color: #b7dfb0; background: var(--sd-accent-soft, #eef8eb); }
+.err { color: var(--sd-danger, #c0392b); border-color: #e8b4b4; background: var(--sd-expense-bg, #fdf2f2); }
+.retry {
+  margin-left: 2px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 0;
+}

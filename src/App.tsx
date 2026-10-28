@@ -1,10 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppShell, type NavId } from "./app/AppShell";
 import { CategoriesPanel } from "./categories/CategoriesPanel";
 import { ExportPanel } from "./export/ExportPanel";
 import { Home } from "./home/Home";
 import { ImportPanel } from "./import/ImportPanel";
+import { ClaimWorkspacePage } from "./phone/ClaimWorkspacePage";
+import { PhoneUploadPage } from "./phone/PhoneUploadPage";
+import { readClaimRoomId, readSendHostId } from "./phone/transfer";
 import { Workspace } from "./spreadsheet/Workspace";
+import { createAutosave, type SaveStatus } from "./storage/autosave";
 import {
   clearDemoTransactions,
   deleteTransaction,
@@ -13,168 +17,241 @@ import {
   getLastSavedAt,
   listTransactions,
 } from "./storage/db";
+import { loadWorkspaceSession, saveWorkspaceSession } from "./storage/workspaceSession";
 import type { Transaction } from "./types";
+import { cleanUpdateQuery } from "./update/applyUpdate";
+import { takeSessionSnapshot } from "./update/sessionRestore";
+import { UpdatePrompt } from "./update/UpdatePrompt";
 
-function formatSaved(iso: string | null): string {
-  if (!iso) return "Not saved yet";
-  try {
-    const d = new Date(iso);
-    return `Saved ${d.toLocaleTimeString(undefined, {
-      hour: "numeric",
-      minute: "2-digit",
-    })}`;
-  } catch {
-    return "Saved";
-  }
+const NAV_IDS: NavId[] = ["home", "ledger", "import", "categories", "export"];
+
+function restoreNav(raw: string | undefined): NavId | null {
+  return raw && (NAV_IDS as string[]).includes(raw) ? (raw as NavId) : null;
 }
 
+function bootSession(): { nav: NavId; searchQuery: string } {
+  // One-shot update snapshot wins once, then falls back to last workspace session.
+  let snap: ReturnType<typeof takeSessionSnapshot> = null;
+  try {
+    snap = takeSessionSnapshot();
+  } catch {
+    snap = null;
+  }
+  const fromUpdate = restoreNav(snap?.nav);
+  if (fromUpdate) {
+    return {
+      nav: fromUpdate,
+      searchQuery: typeof snap?.searchQuery === "string" ? snap.searchQuery : "",
+    };
+  }
+  const ws = loadWorkspaceSession();
+  return {
+    nav: ws?.nav ?? "home",
+    searchQuery: ws?.searchQuery ?? "",
+  };
+}
+
+const BOOT = bootSession();
+
 export default function App() {
-  const [nav, setNav] = useState<NavId>("home");
+  const sendHost = readSendHostId();
+  const claimRoom = readClaimRoomId();
+  const [nav, setNav] = useState<NavId>(BOOT.nav);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
-  const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
-  const [savedRecently, setSavedRecently] = useState(false);
   const [ready, setReady] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = useState(BOOT.searchQuery);
   const [focusEditId, setFocusEditId] = useState<string | null>(null);
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
+  const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
+
+  const autosave = useMemo(
+    () =>
+      createAutosave({
+        delayMs: 280,
+        onStatus: (s, at) => {
+          setSaveStatus(s);
+          if (at) setLastSavedAt(at);
+        },
+      }),
+    [],
+  );
+  const autosaveRef = useRef(autosave);
+  autosaveRef.current = autosave;
 
   useEffect(() => {
+    cleanUpdateQuery();
+  }, []);
+
+  useEffect(() => {
+    saveWorkspaceSession(nav, searchQuery);
+  }, [nav, searchQuery]);
+
+  // Flush pending ledger writes before the tab goes away so a hard refresh
+  // doesn’t drop the last edits sitting in the autosave debounce queue.
+  useEffect(() => {
+    const flush = () => {
+      void autosaveRef.current.flush();
+    };
+    const onVis = () => {
+      if (document.visibilityState === "hidden") flush();
+    };
+    window.addEventListener("pagehide", flush);
+    window.addEventListener("beforeunload", flush);
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      window.removeEventListener("beforeunload", flush);
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, []);
+
+  const refreshLedger = useCallback(async () => {
+    const rows = await listTransactions();
+    setTransactions(rows);
+    const at = await getLastSavedAt();
+    if (at) setLastSavedAt(at);
+    return rows;
+  }, []);
+
+  useEffect(() => {
+    if (sendHost || claimRoom) return;
     let cancelled = false;
     (async () => {
       await ensureSeeded();
-      // Owner policy: no fake data. Purge any sample rows left by older builds.
       await clearDemoTransactions({ touch: false });
-      const [rows, stored] = await Promise.all([
-        listTransactions(),
-        getLastSavedAt(),
-      ]);
+      const rows = await listTransactions();
+      const at = await getLastSavedAt();
       if (!cancelled) {
         setTransactions(rows);
-        const saved = stored ?? (rows.length > 0 ? new Date().toISOString() : null);
-        setLastSavedAt(saved);
+        if (at) {
+          setLastSavedAt(at);
+          setSaveStatus("saved");
+        }
         setReady(true);
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [sendHost, claimRoom]);
 
-  const [saveState, setSaveState] = useState<"idle" | "saving" | "error">("idle");
-  const [pending, setPending] = useState(0);
-  const lastJob = useRef<(() => Promise<unknown>) | null>(null);
-
-  const pulseSaved = useCallback((iso: string) => {
-    setSaveState("idle");
-    setLastSavedAt(iso);
-    setSavedRecently(true);
-    const t = window.setTimeout(() => setSavedRecently(false), 1600);
-    return () => window.clearTimeout(t);
-  }, []);
-
-  /** Run a write with visible Saving… / Save failed state. Failed writes can be retried from the top bar. */
-  const track = useCallback(async <T,>(job: () => Promise<T>): Promise<T | undefined> => {
-    setPending((n) => n + 1);
-    setSaveState("saving");
-    try {
-      const r = await job();
-      return r;
-    } catch {
-      lastJob.current = job;
-      setSaveState("error");
-      return undefined;
-    } finally {
-      setPending((n) => Math.max(0, n - 1));
-    }
-  }, []);
-
-  const retrySave = useCallback(async () => {
-    const job = lastJob.current;
-    if (!job) return;
-    lastJob.current = null;
-    const r = await track(job);
-    if (typeof r === "string") pulseSaved(r);
-  }, [track, pulseSaved]);
+  const persist = useCallback(
+    (key: string, job: () => Promise<void>) => {
+      autosaveRef.current.schedule(key, job);
+    },
+    [],
+  );
 
   const applyLocal = useCallback(
     (fn: (rows: Transaction[]) => Transaction[]) => setTransactions(fn),
     [],
   );
 
-  const handleUpdate = useCallback(async (t: Transaction) => {
-    applyLocal((rows) => rows.map((r) => (r.id === t.id ? t : r)));
-    const iso = await track(() => saveTransaction(t));
-    if (iso) pulseSaved(iso);
-  }, [applyLocal, pulseSaved, track]);
+  const handleUpdate = useCallback(
+    (t: Transaction) => {
+      applyLocal((rows) => rows.map((r) => (r.id === t.id ? t : r)));
+      persist(`tx:${t.id}`, async () => {
+        await saveTransaction(t);
+      });
+    },
+    [applyLocal, persist],
+  );
 
-  const handleAdd = useCallback(async (type: Transaction["type"]) => {
-    const d = new Date();
-    const now = d.toISOString();
-    // Local calendar date — toISOString() is UTC and rolls to tomorrow in the evening.
-    const localDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-    const t: Transaction = {
-      id: crypto.randomUUID(), date: localDate, description: "",
-      amount: 0, type, category: "", needsReview: true, createdAt: now, updatedAt: now,
-    };
-    applyLocal((rows) => [t, ...rows]);
-    setFocusEditId(t.id);
-    setNav("ledger");
-    const iso = await track(() => saveTransaction(t));
-    if (iso) pulseSaved(iso);
-  }, [applyLocal, pulseSaved, track]);
+  const handleAdd = useCallback(
+    (type: Transaction["type"]) => {
+      const d = new Date();
+      const now = d.toISOString();
+      const localDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      const t: Transaction = {
+        id: crypto.randomUUID(),
+        date: localDate,
+        description: "",
+        amount: 0,
+        type,
+        category: "",
+        needsReview: true,
+        createdAt: now,
+        updatedAt: now,
+      };
+      applyLocal((rows) => [t, ...rows]);
+      setFocusEditId(t.id);
+      setNav("ledger");
+      persist(`tx:${t.id}`, async () => {
+        await saveTransaction(t);
+      });
+    },
+    [applyLocal, persist],
+  );
 
-  const handleDelete = useCallback(async (ids: string[]) => {
-    applyLocal((rows) => rows.filter((r) => !ids.includes(r.id)));
-    const iso = await track(async () => {
-      let last = "";
-      for (const id of ids) last = await deleteTransaction(id);
-      return last;
-    });
-    if (iso) pulseSaved(iso);
-  }, [applyLocal, pulseSaved, track]);
+  const handleDelete = useCallback(
+    (ids: string[]) => {
+      applyLocal((rows) => rows.filter((r) => !ids.includes(r.id)));
+      persist(`del:${ids.join(",")}`, async () => {
+        for (const id of ids) await deleteTransaction(id);
+      });
+    },
+    [applyLocal, persist],
+  );
 
-  const handleMove = useCallback(async (ids: string[]) => {
-    const now = new Date().toISOString();
-    const moved = transactions.filter((r) => ids.includes(r.id)).map((r) => ({
-      ...r, type: r.type === "income" ? "expenditure" as const : "income" as const, updatedAt: now,
-    }));
-    applyLocal((rows) => rows.map((r) => moved.find((m) => m.id === r.id) ?? r));
-    const iso = await track(async () => {
-      let last = "";
-      for (const m of moved) last = await saveTransaction(m);
-      return last;
-    });
-    if (iso) pulseSaved(iso);
-  }, [transactions, applyLocal, pulseSaved, track]);
+  const handleMove = useCallback(
+    (ids: string[]) => {
+      const now = new Date().toISOString();
+      const moved = transactions
+        .filter((r) => ids.includes(r.id))
+        .map((r) => ({
+          ...r,
+          type: r.type === "income" ? ("expenditure" as const) : ("income" as const),
+          updatedAt: now,
+        }));
+      applyLocal((rows) => rows.map((r) => moved.find((m) => m.id === r.id) ?? r));
+      persist(`move:${ids.join(",")}`, async () => {
+        for (const m of moved) await saveTransaction(m);
+      });
+    },
+    [transactions, applyLocal, persist],
+  );
 
   const goImport = () => setNav("import");
+
+  const onImportConfirmed = useCallback(async () => {
+    await autosaveRef.current.flush();
+    await refreshLedger();
+    setSaveStatus("saved");
+    setNav("ledger");
+  }, [refreshLedger]);
+
+  if (sendHost) {
+    return <PhoneUploadPage hostId={sendHost} />;
+  }
+
+  if (claimRoom) {
+    return <ClaimWorkspacePage roomId={claimRoom} />;
+  }
+
+  if (!ready) return null;
 
   return (
     <AppShell
       active={nav}
       onNavigate={setNav}
-      savedLabel={!ready ? "Loading…"
-        : saveState === "error" ? "Save failed"
-        : saveState === "saving" || pending > 0 ? (pending > 1 ? `Saving ${pending} changes…` : "Saving…")
-        : formatSaved(lastSavedAt)}
-      saveState={!ready ? "idle" : saveState === "error" ? "error" : pending > 0 ? "saving" : "idle"}
-      onRetrySave={retrySave}
-      savedRecently={savedRecently}
-      savedOk={ready && !!lastSavedAt}
       reviewCount={transactions.filter((t) => t.needsReview).length}
       onImportClick={goImport}
       searchQuery={searchQuery}
       onSearchChange={(q) => {
         setSearchQuery(q);
-        // Global search filters the real Ledger; jump there when typing elsewhere.
         if (q.trim() && nav !== "ledger") setNav("ledger");
       }}
       onAdd={handleAdd}
+      saveStatus={saveStatus}
+      lastSavedAt={lastSavedAt}
+      onSaveRetry={() => void autosaveRef.current.flush()}
     >
       {nav === "home" && (
         <Home
           transactions={transactions}
           onNavigate={setNav}
           onAdd={handleAdd}
+          lastSavedAt={lastSavedAt}
         />
       )}
       {nav === "ledger" && (
@@ -190,9 +267,14 @@ export default function App() {
           onFocusEditHandled={() => setFocusEditId(null)}
         />
       )}
-      {nav === "import" && <ImportPanel />}
-      {nav === "categories" && <CategoriesPanel onSaved={pulseSaved} />}
+      {nav === "import" && <ImportPanel onConfirmed={() => void onImportConfirmed()} />}
+      {nav === "categories" && <CategoriesPanel />}
       {nav === "export" && <ExportPanel />}
+      <UpdatePrompt
+        nav={nav}
+        searchQuery={searchQuery}
+        flush={() => autosaveRef.current.flush()}
+      />
     </AppShell>
   );
 }
