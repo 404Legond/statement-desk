@@ -1,6 +1,11 @@
-import { useCallback, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { applyRules } from "../categories/rules";
+import { loadCategories, loadRules } from "../categories/store";
+import { candidateCents } from "./candidates";
+import { centsToNumber, formatCents } from "../money";
 import {
   listTransactions,
+  getKeepOriginals,
   putStatement,
   deleteStatement,
   updateStatementRetained,
@@ -10,12 +15,14 @@ import {
 import type { Transaction } from "../types";
 import { isValidDate, parseAmount } from "../spreadsheet/engine";
 import styles from "./ImportPanel.module.css";
+import { conventionLabel, parseBankCsv, type AmountMode } from "./csv";
 import {
-  candidatesFromText,
   extractPdfText,
   markDuplicates,
+  parseStatementText,
   type TextCandidate,
 } from "./extractPdfText";
+import { checkBalances } from "./reconcile";
 
 const GUIDE = ["Select", "Extract", "Review", "Confirm"] as const;
 
@@ -28,7 +35,9 @@ const PIPELINE = [
   "Ready for review",
 ] as const;
 
-const ACCEPT = ".pdf,image/png,image/jpeg,image/jpg,application/pdf";
+const ACCEPT = ".pdf,.csv,text/csv,image/png,image/jpeg,image/jpg,application/pdf";
+
+type Props = { onCommitted?: () => void };
 
 type ProcessState = "idle" | "saving" | "extracting" | "ocr-pending" | "error" | "confirmed";
 
@@ -45,6 +54,7 @@ function mimeLabel(file: File): string {
   if (t.includes("png") || name.endsWith(".png")) return "PNG";
   if (t.includes("jpeg") || t.includes("jpg") || name.endsWith(".jpg") || name.endsWith(".jpeg"))
     return "JPG";
+  if (t.includes("csv") || name.endsWith(".csv")) return "CSV";
   return file.type || "File";
 }
 
@@ -59,8 +69,14 @@ function isAllowed(file: File): boolean {
     t.includes("jpeg") ||
     t.includes("jpg") ||
     name.endsWith(".jpg") ||
-    name.endsWith(".jpeg")
+    name.endsWith(".jpeg") ||
+    t.includes("csv") ||
+    name.endsWith(".csv")
   );
+}
+
+function isCsvFile(file: File): boolean {
+  return file.type.toLowerCase().includes("csv") || file.name.toLowerCase().endsWith(".csv");
 }
 
 function isPdfFile(file: File): boolean {
@@ -68,11 +84,15 @@ function isPdfFile(file: File): boolean {
 }
 
 /** Full-width import workspace. Files stay local; nothing leaves the device. */
-export function ImportPanel() {
+export function ImportPanel({ onCommitted }: Props = {}) {
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [statementId, setStatementId] = useState<string | null>(null);
-  const [keep, setKeep] = useState(true);
+  const [keep, setKeep] = useState(false);
+  const [accountName, setAccountName] = useState("");
+  const [amountMode, setAmountMode] = useState<AmountMode | null>(null);
+  const [openingCents, setOpeningCents] = useState<number | null>(null);
+  const [closingCents, setClosingCents] = useState<number | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [busy, setBusy] = useState(false);
   const [processState, setProcessState] = useState<ProcessState>("idle");
@@ -83,14 +103,11 @@ export function ImportPanel() {
   const existingRef = useRef<Awaited<ReturnType<typeof listTransactions>>>([]);
   /** Apply an edit to one row and re-run its duplicate check, so an edit can't hide (or create) a dup. */
   const editRow = (key: string, patch: (x: TextCandidate) => TextCandidate) =>
-    setCandidates((prev) =>
-      prev.map((x) => {
-        if (x.key !== key) return x;
-        const next = patch(x);
-        const [re] = markDuplicates([next], existingRef.current);
-        return re.duplicate || !x.duplicate ? re : { ...re, confidence: next.confidence === "low" ? "medium" : next.confidence };
-      }),
-    );
+    setCandidates((prev) => markDuplicates(prev.map((x) => (x.key === key ? patch(x) : x)), existingRef.current));
+
+  useEffect(() => {
+    void getKeepOriginals().then(setKeep).catch(() => {});
+  }, []);
   const [extractMeta, setExtractMeta] = useState<string | null>(null);
   const [confirmedCount, setConfirmedCount] = useState(0);
   const [reviewFilter, setReviewFilter] = useState<"all" | "kept" | "duplicates">("all");
@@ -103,12 +120,16 @@ export function ImportPanel() {
     let exp = 0;
     for (const c of candidates) {
       if (!c.keep) continue;
-      const cents = Math.round(c.amount * 100);
+      const cents = candidateCents(c);
       if (c.type === "income") inc += cents;
       else exp += cents;
     }
     return { inc, exp };
   }, [candidates]);
+  const balance = useMemo(
+    () => checkBalances({ openingCents, closingCents, rows: candidates }),
+    [openingCents, closingCents, candidates],
+  );
   const blankKept = useMemo(
     () => candidates.filter((c) => c.keep && !c.description.trim()).length,
     [candidates],
@@ -140,6 +161,9 @@ export function ImportPanel() {
     setConfirmedCount(0);
     setReviewFilter("all");
     setPendingConfirm(false);
+    setAmountMode(null);
+    setOpeningCents(null);
+    setClosingCents(null);
   };
 
   const takeFile = useCallback(
@@ -154,7 +178,7 @@ export function ImportPanel() {
         setFile(null);
         setStatementId(null);
         setProcessState("error");
-        setStatusMsg("Choose a PDF, JPG, or PNG statement (up to 50 MB).");
+        setStatusMsg("Choose a CSV, PDF, JPG, or PNG statement (up to 50 MB).");
         return;
       }
       if (next.size > 50 * 1024 * 1024) {
@@ -180,11 +204,12 @@ export function ImportPanel() {
           mimeType: next.type || "application/octet-stream",
           size: next.size,
           retained: keep,
-          blob: next,
+          blob: keep ? next : undefined,
           createdAt: new Date().toISOString(),
         };
         await putStatement(record);
         setFile(next);
+        setAccountName(next.name.replace(/\.[^.]+$/, "").slice(0, 60));
         setStatementId(id);
         setProcessState("idle");
         setActiveStep(0);
@@ -239,6 +264,33 @@ export function ImportPanel() {
     setConfirmedCount(0);
     try {
       setActiveStep(1);
+      const existing = await listTransactions();
+      existingRef.current = existing;
+      if (isCsvFile(file)) {
+        const text = await file.text();
+        const parsed = parseBankCsv(text);
+        setAmountMode(parsed.amountMode);
+        setOpeningCents(parsed.openingCents);
+        setClosingCents(parsed.closingCents);
+        const marked = markDuplicates(parsed.candidates, existing);
+        setCandidates(marked);
+        setExtractMeta(`${parsed.candidates.length} row${parsed.candidates.length === 1 ? "" : "s"} from CSV · ${conventionLabel(parsed.amountMode)}`);
+        const problem = [...parsed.errors.map((e) => `Line ${e.line}: ${e.message}`), ...parsed.warnings].slice(0, 6).join(" ");
+        if (!marked.length) {
+          setProcessState("error");
+          setActiveStep(3);
+          setStatusMsg(problem || "No transactions were found in that CSV.");
+          return;
+        }
+        setActiveStep(5);
+        setProcessState("idle");
+        setStatusMsg(
+          problem
+            ? `Preview ${marked.length} row${marked.length === 1 ? "" : "s"}. ${problem}`
+            : `Preview ${marked.length} row${marked.length === 1 ? "" : "s"} from this CSV. ${conventionLabel(parsed.amountMode)}.`,
+        );
+        return;
+      }
       if (!isPdfFile(file)) {
         setActiveStep(2);
         setProcessState("ocr-pending");
@@ -251,10 +303,11 @@ export function ImportPanel() {
       setActiveStep(2);
       const extracted = await extractPdfText(data);
       setActiveStep(3);
-      const found = candidatesFromText(extracted.fullText);
-      const existing = await listTransactions();
-      existingRef.current = existing;
-      const marked = markDuplicates(found, existing);
+      const parsedText = parseStatementText(extracted.fullText);
+      setAmountMode({ kind: "magnitude" });
+      setOpeningCents(parsedText.openingCents);
+      setClosingCents(parsedText.closingCents);
+      const marked = markDuplicates(parsedText.candidates, existing);
       const dupCount = marked.filter((r) => r.duplicate).length;
       setCandidates(marked);
       setExtractMeta(
@@ -288,19 +341,36 @@ export function ImportPanel() {
     setBusy(true);
     try {
       const now = new Date().toISOString();
-      const rows: Transaction[] = kept.map((c) => ({
-        id: crypto.randomUUID(),
-        date: c.date,
-        description: c.description,
-        amount: c.amount,
-        type: c.type,
-        category: "",
-        needsReview: true,
-        sourceStatementId: statementId ?? undefined,
-        createdAt: now,
-        updatedAt: now,
-      }));
-      await upsertTransactions(rows);
+      const account = accountName.trim();
+      let rows: Transaction[] = kept.map((c) => {
+        const cents = candidateCents(c);
+        return {
+          id: crypto.randomUUID(),
+          date: c.date,
+          description: c.description,
+          amount: centsToNumber(cents),
+          amountCents: cents,
+          type: c.type,
+          category: "",
+          account: account || undefined,
+          needsReview: true,
+          sourceStatementId: statementId ?? undefined,
+          createdAt: now,
+          updatedAt: now,
+        };
+      });
+      try {
+        const [cats, rules] = await Promise.all([loadCategories(), loadRules()]);
+        const suggested = applyRules(rows, rules, cats);
+        if (suggested.length) {
+          const byId = new Map(suggested.map((t) => [t.id, t]));
+          rows = rows.map((t) => byId.get(t.id) ?? t);
+        }
+      } catch {
+        /* rules are optional; rows still save uncategorized */
+      }
+      await upsertTransactions(rows, `Imported ${rows.length} row${rows.length === 1 ? "" : "s"} from ${file?.name ?? "a statement"}`);
+      onCommitted?.();
       if (!keep && statementId) {
         // Privacy: drop the original file once rows are saved unless the user chose to keep it.
         await deleteStatement(statementId).catch(() => {});
@@ -308,7 +378,7 @@ export function ImportPanel() {
       setConfirmedCount(rows.length);
       setProcessState("confirmed");
       setStatusMsg(
-        `Added ${rows.length} row${rows.length === 1 ? "" : "s"} to the ledger on this device. All marked Needs review — categories stay empty until you or rules set them.`,
+        `Added ${rows.length} row${rows.length === 1 ? "" : "s"} to the ledger on this device. ${rows.filter((r) => r.category).length} matched a rule. The rest stay Needs review until you categorize them.`,
       );
     } catch (e) {
       setProcessState("error");
@@ -320,7 +390,7 @@ export function ImportPanel() {
 
   const dropMeta = file
     ? `${formatBytes(file.size)} · ${mimeLabel(file)} · stored on this device`
-    : "or click to choose · PDF, JPG, PNG · up to 50 MB · never uploaded";
+    : "or click to choose · CSV, PDF, JPG, PNG · up to 50 MB · never uploaded";
 
   // Esc closes confirm; with a file and no rows yet, Enter runs Process.
   const onPageKey = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -443,6 +513,7 @@ export function ImportPanel() {
                 <p className={styles.dropTitle}>Drop a bank statement here</p>
                 <p className={styles.dropSub}>{dropMeta}</p>
                 <div className={styles.formatPills} aria-hidden>
+                  <span>CSV</span>
                   <span>PDF</span>
                   <span>JPG</span>
                   <span>PNG</span>
@@ -498,8 +569,11 @@ export function ImportPanel() {
                       : "Status"}
             </strong>
             <span>{statusMsg}</span>
-            {extractMeta && (
-              <span className={styles.statusHint}>{extractMeta} · pdf.js · this device only · nothing uploaded</span>
+            {file && isPdfFile(file) && extractMeta && (
+              <span className={styles.statusHint}>pdf.js · this device only · nothing uploaded</span>
+            )}
+            {file && isCsvFile(file) && extractMeta && (
+              <span className={styles.statusHint}>CSV parsed in this browser · nothing uploaded</span>
             )}
           </div>
         )}
@@ -529,9 +603,17 @@ export function ImportPanel() {
                 </span>
               </div>
               <span className={styles.totals} aria-live="polite">
-                In <b className="sd-num">{(keptTotals.inc / 100).toFixed(2)}</b> · Out{" "}
-                <b className="sd-num">{(keptTotals.exp / 100).toFixed(2)}</b>
+                In <b className="sd-num">{formatCents(keptTotals.inc, { symbol: false })}</b> · Out{" "}
+                <b className="sd-num">{formatCents(keptTotals.exp, { symbol: false })}</b>
               </span>
+              {balance.status !== "unavailable" && (
+                <span className={balance.status === "ok" ? styles.chip : styles.chipErr} role="status">
+                  {balance.message}
+                </span>
+              )}
+              {amountMode && (
+                <span className={styles.muted}>{conventionLabel(amountMode)}</span>
+              )}
               {blankKept > 0 && (
                 <span className={`${styles.chip} ${styles.chipErr}`} role="alert">
                   {blankKept} kept row{blankKept === 1 ? "" : "s"} missing a description
@@ -546,6 +628,21 @@ export function ImportPanel() {
                 </button>
                 <button type="button" className={styles.filterBtn} disabled={processState === "confirmed"} onClick={() => setAllKeep("none")}>
                   Clear
+                </button>
+                <button
+                  type="button"
+                  className={styles.filterBtn}
+                  disabled={processState === "confirmed"}
+                  onClick={() =>
+                    setCandidates((prev) =>
+                      markDuplicates(
+                        prev.map((c) => ({ ...c, type: c.type === "income" ? "expenditure" : "income" })),
+                        existingRef.current,
+                      ),
+                    )
+                  }
+                >
+                  Flip income / spend
                 </button>
               </div>
               <div className={styles.filterBar} role="group" aria-label="Filter review rows">
@@ -762,6 +859,17 @@ export function ImportPanel() {
             Uncertain rows stay <span className={styles.pill}>Needs review</span> after confirm.
           </li>
         </ul>
+
+        <label className={styles.accountField}>
+          <span>Account name on imported rows</span>
+          <input
+            value={accountName}
+            onChange={(e) => setAccountName(e.target.value)}
+            aria-label="Account name"
+            placeholder="Checking"
+            disabled={processState === "confirmed"}
+          />
+        </label>
 
         <label className={styles.toggle}>
           <input

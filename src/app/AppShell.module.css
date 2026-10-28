@@ -333,6 +333,7 @@
 .tone_teal { background: var(--sd-icon-teal); }
 .tone_navy { background: var(--sd-icon-navy); }
 .tone_blue { background: var(--sd-icon-blue); }
+.tone_amber { background: var(--sd-warn); }
 
 .navBadge {
   display: inline-flex;

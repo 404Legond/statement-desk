@@ -1,3 +1,4 @@
+import { amountCentsOf } from "../money";
 import type { Transaction } from "../types";
 
 export type ExportScope = "all" | "income" | "expenditure" | "needsReview";
@@ -11,8 +12,12 @@ export function filterByScope(rows: Transaction[], scope: ExportScope): Transact
       return rows.filter((r) => r.type === "expenditure");
     case "needsReview":
       return rows.filter((r) => r.needsReview);
-    default:
+    case "all":
       return rows;
+    default: {
+      const _never: never = scope;
+      return _never;
+    }
   }
 }
 
@@ -37,7 +42,7 @@ export function summarizeScope(rows: Transaction[]): ScopeSummary {
   let incomeCents = 0, spendCents = 0, needsReview = 0;
   let first: string | null = null, last: string | null = null;
   for (const r of rows) {
-    const c = Math.round(r.amount * 100);
+    const c = amountCentsOf(r);
     if (r.type === "income") incomeCents += c; else spendCents += c;
     if (r.needsReview) needsReview++;
     if (!first || r.date < first) first = r.date;

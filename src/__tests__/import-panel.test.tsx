@@ -9,10 +9,12 @@ vi.mock("../storage/db", () => ({
   updateStatementRetained: vi.fn(async () => undefined),
   upsertTransactions: vi.fn(async () => "ok"),
   listTransactions: vi.fn(async () => []),
+  getKeepOriginals: vi.fn(async () => false),
 }));
 
 vi.mock("../import/extractPdfText", () => ({
-  extractPdfText: vi.fn(async () => ({ pageCount: 1, fullText: "" })),
+  extractPdfText: vi.fn(async () => ({ pageCount: 1, pages: [], fullText: "" })),
+  parseStatementText: vi.fn(() => ({ candidates: [], openingCents: null, closingCents: null, warnings: [] })),
   candidatesFromText: vi.fn(() => []),
   markDuplicates: vi.fn((rows: unknown[]) => rows),
 }));
@@ -68,10 +70,15 @@ describe("ImportPanel — guided local import", () => {
 describe("ImportPanel — review bulk + validation", () => {
   it("bulk keep, totals, and blank description blocks confirm", async () => {
     const mod = await import("../import/extractPdfText");
-    (mod.candidatesFromText as unknown as ReturnType<typeof vi.fn>).mockReturnValueOnce([
-      { key: "a", date: "2026-10-01", description: "Coffee", amount: 4.5, type: "expenditure", confidence: "low", keep: true },
-      { key: "b", date: "2026-10-02", description: "Pay", amount: 100, type: "income", confidence: "low", keep: false, duplicate: true },
-    ]);
+    (mod.parseStatementText as unknown as ReturnType<typeof vi.fn>).mockReturnValueOnce({
+      candidates: [
+        { key: "a", date: "2026-10-01", description: "Coffee", amount: 4.5, amountCents: 450, type: "expenditure", confidence: "low", keep: true },
+        { key: "b", date: "2026-10-02", description: "Pay", amount: 100, amountCents: 10000, type: "income", confidence: "low", keep: false, duplicate: true },
+      ],
+      openingCents: null,
+      closingCents: null,
+      warnings: [],
+    });
     render(<ImportPanel />);
     const input = document.querySelector('input[type="file"]') as HTMLInputElement;
     const file = new File(["%PDF"], "s.pdf", { type: "application/pdf" });

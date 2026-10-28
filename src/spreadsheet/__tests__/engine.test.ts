@@ -11,6 +11,7 @@ describe("engine", () => {
   it("parses amounts", () => {
     expect(E.parseAmount("$1,234.50")).toBe(1234.5);
     expect(E.parseAmount("(12)")).toBe(12);
+    expect(E.parseAmount("1.005")).toBe(1.01);
     expect(E.parseAmount("abc")).toBeNull();
     expect(E.parseAmount("")).toBeNull();
   });
@@ -47,5 +48,7 @@ describe("engine", () => {
   it("sorts stably and computes cent-exact totals", () => {
     expect(E.sortRows(base(), "amount", "desc").map((x) => x.id)).toEqual(["a1", "b2", "d4", "c3"]);
     expect(E.totals(base())).toEqual({ income: 105, expenditure: 30.3, net: 74.7 });
+    const pennies = [E.createRow("income", { id: "p1", amount: 0.1, date: "2026-01-01" }), E.createRow("income", { id: "p2", amount: 0.2, date: "2026-01-01" })];
+    expect(E.totals(pennies).income).toBe(0.3);
   });
 });

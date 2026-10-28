@@ -1,5 +1,8 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
-import type { AppMeta, Rule, Category, Transaction } from "../types";
+import { DEFAULT_CATEGORIES } from "../categories/defaults";
+import { amountCentsOf, centsToNumber, formatCents } from "../money";
+import type { AppMeta, AuditEntry, Category, Rule, Transaction } from "../types";
+import { isLegacyPlaceholderStub } from "./realData";
 
 export type StoredStatement = {
   id: string;
@@ -10,11 +13,9 @@ export type StoredStatement = {
   blob?: Blob;
   createdAt: string;
 };
-import { DEFAULT_CATEGORIES } from "../categories/defaults";
-import { isBlankOrphanTransaction } from "./realData";
-
 const DB_NAME = "statement-desk";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
+const AUDIT_CAP = 2000;
 
 interface StatementDeskDB extends DBSchema {
   transactions: {
@@ -38,6 +39,10 @@ interface StatementDeskDB extends DBSchema {
     key: string;
     value: StoredStatement;
   };
+  audit: {
+    key: string;
+    value: AuditEntry;
+  };
 }
 
 let dbPromise: Promise<IDBPDatabase<StatementDeskDB>> | null = null;
@@ -45,14 +50,19 @@ let dbPromise: Promise<IDBPDatabase<StatementDeskDB>> | null = null;
 export function getDb() {
   if (!dbPromise) {
     dbPromise = openDB<StatementDeskDB>(DB_NAME, DB_VERSION, {
-      upgrade(db) {
-        const tx = db.createObjectStore("transactions", { keyPath: "id" });
-        tx.createIndex("by-type", "type");
-        tx.createIndex("by-date", "date");
-        db.createObjectStore("categories", { keyPath: "id" });
-        db.createObjectStore("rules", { keyPath: "id" });
-        db.createObjectStore("meta", { keyPath: "key" });
-        db.createObjectStore("statements", { keyPath: "id" });
+      upgrade(db, oldVersion) {
+        if (oldVersion < 1) {
+          const tx = db.createObjectStore("transactions", { keyPath: "id" });
+          tx.createIndex("by-type", "type");
+          tx.createIndex("by-date", "date");
+          db.createObjectStore("categories", { keyPath: "id" });
+          db.createObjectStore("rules", { keyPath: "id" });
+          db.createObjectStore("meta", { keyPath: "key" });
+          db.createObjectStore("statements", { keyPath: "id" });
+        }
+        if (oldVersion < 2 && !db.objectStoreNames.contains("audit")) {
+          db.createObjectStore("audit", { keyPath: "id" });
+        }
       },
     });
   }
@@ -79,15 +89,68 @@ export async function ensureSeeded(): Promise<void> {
   }
 }
 
+export function normalizeTransaction(t: Transaction): Transaction {
+  const cents = amountCentsOf(t);
+  return { ...t, amountCents: cents, amount: centsToNumber(cents) };
+}
+
+function diffSummary(prev: Transaction | undefined, next: Transaction): string | null {
+  if (!prev) {
+    return `Added ${next.type} ${formatCents(amountCentsOf(next))} ${next.description || "(blank)"} on ${next.date}`;
+  }
+  const changes: string[] = [];
+  if (prev.date !== next.date) changes.push(`date ${prev.date} → ${next.date}`);
+  if (prev.description !== next.description) changes.push("description");
+  if (amountCentsOf(prev) !== amountCentsOf(next)) {
+    changes.push(`amount ${formatCents(amountCentsOf(prev))} → ${formatCents(amountCentsOf(next))}`);
+  }
+  if (prev.type !== next.type) changes.push(`type ${prev.type} → ${next.type}`);
+  if (prev.category !== next.category) changes.push("category");
+  if ((prev.account ?? "") !== (next.account ?? "")) changes.push("account");
+  if (prev.needsReview !== next.needsReview) changes.push(next.needsReview ? "flagged for review" : "cleared review");
+  if ((prev.taxTreatment ?? "") !== (next.taxTreatment ?? "")) changes.push(`treatment ${next.taxTreatment ?? "unspecified"}`);
+  if (prev.deductible !== next.deductible) changes.push(next.deductible ? "marked deductible" : "deductible flag changed");
+  if (!changes.length) return null;
+  return `Updated ${next.date} ${next.description || "(blank)"}: ${changes.join(", ")}`;
+}
+
+async function appendAudit(entry: Omit<AuditEntry, "id" | "at">): Promise<void> {
+  const db = await getDb();
+  const row: AuditEntry = {
+    id: crypto.randomUUID(),
+    at: new Date().toISOString(),
+    action: entry.action,
+    transactionId: entry.transactionId,
+    summary: entry.summary.slice(0, 500),
+  };
+  await db.put("audit", row);
+  const count = await db.count("audit");
+  if (count <= AUDIT_CAP) return;
+  const all = await db.getAll("audit");
+  all.sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id));
+  const extra = all.slice(0, count - AUDIT_CAP);
+  const del = db.transaction("audit", "readwrite");
+  await Promise.all([...extra.map((e) => del.store.delete(e.id)), del.done]);
+}
+
+export async function recordAudit(entry: Omit<AuditEntry, "id" | "at">): Promise<void> {
+  await appendAudit(entry);
+}
+
+export async function listAudit(): Promise<AuditEntry[]> {
+  const db = await getDb();
+  const all = await db.getAll("audit");
+  return all.sort((a, b) => b.at.localeCompare(a.at) || b.id.localeCompare(a.id));
+}
+
 export async function listTransactions(): Promise<Transaction[]> {
   const db = await getDb();
-  return db.getAll("transactions");
+  const rows = await db.getAll("transactions");
+  return rows.map(normalizeTransaction);
 }
 
 export async function putTransaction(t: Transaction): Promise<void> {
-  const db = await getDb();
-  await db.put("transactions", t);
-  await touchSaved();
+  await saveTransaction(t);
 }
 
 export async function touchSaved(): Promise<string> {
@@ -121,6 +184,7 @@ export async function eraseAllData(): Promise<void> {
     "rules",
     "meta",
     "statements",
+    "audit",
   ] as const;
   const tx = db.transaction([...stores], "readwrite");
   await Promise.all([
@@ -130,17 +194,47 @@ export async function eraseAllData(): Promise<void> {
   db.close(); // don't leak the old connection
   dbPromise = null;
   await ensureSeeded();
+  await appendAudit({ action: "erase", summary: "Erased all local Statement Desk data" });
 }
 
 export async function deleteTransaction(id: string): Promise<string> {
   const db = await getDb();
+  const prev = await db.get("transactions", id);
   await db.delete("transactions", id);
+  if (prev) {
+    await appendAudit({
+      action: "delete",
+      transactionId: id,
+      summary: `Deleted ${prev.date} ${prev.description || "(blank)"} ${formatCents(amountCentsOf(prev))}`,
+    });
+  }
+  return touchSaved();
+}
+
+export async function deleteTransactions(ids: readonly string[]): Promise<string> {
+  if (!ids.length) return touchSaved();
+  const db = await getDb();
+  const tx = db.transaction("transactions", "readwrite");
+  const existing = await Promise.all(ids.map((id) => tx.store.get(id)));
+  await Promise.all([...ids.map((id) => tx.store.delete(id)), tx.done]);
+  const n = existing.filter(Boolean).length;
+  if (n) await appendAudit({ action: "delete", summary: `Deleted ${n} transaction${n === 1 ? "" : "s"}` });
   return touchSaved();
 }
 
 export async function saveTransaction(t: Transaction): Promise<string> {
   const db = await getDb();
-  await db.put("transactions", t);
+  const next = normalizeTransaction(t);
+  const prev = await db.get("transactions", next.id);
+  await db.put("transactions", next);
+  const summary = diffSummary(prev ? normalizeTransaction(prev) : undefined, next);
+  if (summary) {
+    await appendAudit({
+      action: prev ? "update" : "create",
+      transactionId: next.id,
+      summary,
+    });
+  }
   return touchSaved();
 }
 
@@ -160,7 +254,7 @@ export async function clearDemoTransactions(
   const all = await db.getAll("transactions");
   const legacy = all.filter((t) => t.demo);
   const blanks = all.filter(
-    (t) => !t.demo && isBlankOrphanTransaction(t),
+    (t) => !t.demo && isLegacyPlaceholderStub(t),
   );
   const toDelete = [...legacy, ...blanks];
   if (toDelete.length === 0) {
@@ -181,7 +275,7 @@ export async function clearDemoTransactions(
 /** Pure selection used by cleanup — exported for unit tests. */
 export function selectStartupCleanupTargets(all: Transaction[]): StartupCleanupResult & { ids: string[] } {
   const legacy = all.filter((t) => t.demo);
-  const blanks = all.filter((t) => !t.demo && isBlankOrphanTransaction(t));
+  const blanks = all.filter((t) => !t.demo && isLegacyPlaceholderStub(t));
   return {
     demoRemoved: legacy.length,
     blanksRemoved: blanks.length,
@@ -227,10 +321,11 @@ export async function updateStatementRetained(id: string, retained: boolean): Pr
 }
 
 /** Insert-or-update many rows in one IndexedDB transaction (import commit, bulk edit). */
-export async function upsertTransactions(rows: Transaction[]): Promise<string> {
+export async function upsertTransactions(rows: Transaction[], auditSummary?: string): Promise<string> {
   const db = await getDb();
   const tx = db.transaction("transactions", "readwrite");
-  await Promise.all([...rows.map((r) => tx.store.put(r)), tx.done]);
+  await Promise.all([...rows.map((r) => tx.store.put(normalizeTransaction(r))), tx.done]);
+  if (auditSummary) await appendAudit({ action: "import", summary: auditSummary });
   return touchSaved();
 }
 
@@ -257,31 +352,55 @@ export async function setKeepOriginals(on: boolean): Promise<void> {
 
 export const BACKUP_FORMAT = "statement-desk-data";
 export type BackupData = {
-  format: typeof BACKUP_FORMAT; v: 1; exportedAt: string;
-  transactions: Transaction[]; categories: Category[]; rules: Rule[];
+  format: typeof BACKUP_FORMAT;
+  v: 1 | 2;
+  exportedAt: string;
+  transactions: Transaction[];
+  categories: Category[];
+  rules: Rule[];
+  audit?: AuditEntry[];
 };
+
+function isBackup(data: BackupData): boolean {
+  return data?.format === BACKUP_FORMAT
+    && (data.v === 1 || data.v === 2)
+    && Array.isArray(data.transactions)
+    && Array.isArray(data.categories)
+    && Array.isArray(data.rules);
+}
 
 /** Plain JSON snapshot of the user's data (no statement blobs). Wrap with encryptBackup to protect it. */
 export async function exportBackupData(): Promise<BackupData> {
   const db = await getDb();
-  const [transactions, categories, rules] = await Promise.all([
-    db.getAll("transactions"), db.getAll("categories"), db.getAll("rules")]);
-  return { format: BACKUP_FORMAT, v: 1, exportedAt: new Date().toISOString(), transactions, categories, rules };
+  const [transactions, categories, rules, audit] = await Promise.all([
+    db.getAll("transactions"), db.getAll("categories"), db.getAll("rules"), db.getAll("audit")]);
+  return {
+    format: BACKUP_FORMAT,
+    v: 2,
+    exportedAt: new Date().toISOString(),
+    transactions: transactions.map(normalizeTransaction),
+    categories,
+    rules,
+    audit,
+  };
 }
 
 /** Restore a snapshot, replacing current rows atomically. Validates shape before touching data. */
 export async function importBackupData(data: BackupData): Promise<string> {
-  if (data?.format !== BACKUP_FORMAT || data.v !== 1 || !Array.isArray(data.transactions)
-      || !Array.isArray(data.categories) || !Array.isArray(data.rules)) {
-    throw new Error("Not a Statement Desk backup");
-  }
+  if (!isBackup(data)) throw new Error("Not a Statement Desk backup");
   const db = await getDb();
-  const tx = db.transaction(["transactions", "categories", "rules"], "readwrite");
+  const stores = ["transactions", "categories", "rules", "audit"] as const;
+  const tx = db.transaction([...stores], "readwrite");
   const ops: Promise<unknown>[] = [];
-  for (const s of ["transactions", "categories", "rules"] as const) ops.push(tx.objectStore(s).clear());
-  for (const r of data.transactions) ops.push(tx.objectStore("transactions").put(r));
+  for (const s of stores) ops.push(tx.objectStore(s).clear());
+  for (const r of data.transactions) ops.push(tx.objectStore("transactions").put(normalizeTransaction(r)));
   for (const r of data.categories) ops.push(tx.objectStore("categories").put(r));
   for (const r of data.rules) ops.push(tx.objectStore("rules").put(r));
+  for (const r of data.audit ?? []) ops.push(tx.objectStore("audit").put(r));
   await Promise.all([...ops, tx.done]);
+  await appendAudit({
+    action: "restore",
+    summary: `Restored backup from ${data.exportedAt} (${data.transactions.length} transactions)`,
+  });
   return touchSaved();
 }

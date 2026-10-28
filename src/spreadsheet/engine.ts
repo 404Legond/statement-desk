@@ -1,3 +1,5 @@
+import { isValidIsoDate, localIsoDate } from "../import/dates";
+import { amountCentsOf, centsToNumber, numberToCents, parseToCents } from "../money";
 import type { Transaction, TransactionType } from "../types";
 
 /** Pure, immutable ledger operations. UI and storage call these; nothing here touches I/O. */
@@ -22,52 +24,58 @@ let seq = 0;
 export const newId = () =>
   (globalThis.crypto?.randomUUID?.() ?? `t-${Date.now()}-${++seq}`);
 
-/** Parse a user-typed amount ("$1,234.50", "(12)", "-3") into a positive number, or null if invalid. */
+/** Parse a user-typed amount ("$1,234.50", "(12)", "-3") into a positive dollar amount, or null if invalid. */
 export function parseAmount(input: string): number | null {
-  const s = input.trim().replace(/[$,\s]/g, "").replace(/^\((.*)\)$/, "$1").replace(/^-/, "");
-  if (!/^\d*\.?\d+$/.test(s)) return null;
-  const n = Math.round(parseFloat(s) * 100) / 100;
-  return Number.isFinite(n) ? n : null;
+  const cents = parseToCents(input);
+  if (cents === null) return null;
+  return centsToNumber(Math.abs(cents));
 }
 
 export function isValidDate(s: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
-  const d = new Date(s + "T00:00:00Z");
-  return !isNaN(d.getTime()) && d.toISOString().startsWith(s);
+  return isValidIsoDate(s.trim());
 }
 
 export function createRow(type: TransactionType, init: Partial<Transaction> = {}): Transaction {
   const t = now();
+  const cents =
+    typeof init.amountCents === "number" && Number.isInteger(init.amountCents)
+      ? Math.abs(init.amountCents)
+      : Math.abs(numberToCents(init.amount ?? 0));
   return {
     id: newId(),
-    date: new Date().toISOString().slice(0, 10),
+    date: localIsoDate(),
     description: "",
-    amount: 0,
     category: "",
     needsReview: false,
     createdAt: t,
     updatedAt: t,
     ...init,
     type,
+    amountCents: cents,
+    amount: centsToNumber(cents),
   };
 }
 
 /** Set one field from raw text. Returns the same array if the value is invalid or unchanged. */
 export function updateCell(rows: Transaction[], id: string, field: EditableField, raw: string): Transaction[] {
   let value: string | number = raw;
+  let amountCents: number | undefined;
   if (field === "amount") {
-    const n = parseAmount(raw);
-    if (n === null) return rows;
-    value = n;
+    const cents = parseToCents(raw);
+    if (cents === null) return rows;
+    amountCents = Math.abs(cents);
+    value = centsToNumber(amountCents);
   } else if (field === "date") {
     if (!isValidDate(raw.trim())) return rows;
     value = raw.trim();
   }
   let changed = false;
   const out = rows.map((r) => {
-    if (r.id !== id || r[field] === value) return r;
+    if (r.id !== id || (field !== "amount" && r[field] === value) || (field === "amount" && r.amount === value && r.amountCents === amountCents)) return r;
     changed = true;
-    return { ...r, [field]: value, updatedAt: now() };
+    return field === "amount"
+      ? { ...r, amount: value as number, amountCents, updatedAt: now() }
+      : { ...r, [field]: value, updatedAt: now() };
   });
   return changed ? out : rows;
 }
@@ -112,7 +120,7 @@ export function bulkUpdate(rows: Transaction[], ids: Iterable<string>, patch: Bu
 export function applyFilter(rows: Transaction[], f: Filter = {}): Transaction[] {
   const q = f.search?.trim().toLowerCase();
   return rows.filter((r) => {
-    if (q && ![r.description, r.category, r.account ?? ""].some((v) => v.toLowerCase().includes(q))) return false;
+    if (q && ![r.description, r.merchant ?? "", r.category, r.account ?? ""].some((v) => v.toLowerCase().includes(q))) return false;
     if (f.dateFrom && r.date < f.dateFrom) return false;
     if (f.dateTo && r.date > f.dateTo) return false;
     if (f.category && r.category !== f.category) return false;
@@ -136,14 +144,14 @@ export function sortRows(rows: Transaction[], key: SortKey = "manual", dir: Sort
     .map(([r]) => r);
 }
 
-/** Totals in integer cents to avoid float drift. */
+/** Totals from integer cents. Dollar fields are only a view of those cents. */
 export function totals(rows: Transaction[]): Totals {
   let inc = 0, exp = 0;
   for (const r of rows) {
-    const c = Math.round(r.amount * 100);
+    const c = amountCentsOf(r);
     if (r.type === "income") inc += c; else exp += c;
   }
-  return { income: inc / 100, expenditure: exp / 100, net: (inc - exp) / 100 };
+  return { income: centsToNumber(inc), expenditure: centsToNumber(exp), net: centsToNumber(inc - exp) };
 }
 
 export function view(rows: Transaction[], type: TransactionType, f: Filter, key: SortKey, dir: SortDir) {

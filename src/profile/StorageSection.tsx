@@ -1,6 +1,7 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { decryptBackup, encryptBackup } from "../storage/backup";
-import { exportBackupData, importBackupData, type BackupData } from "../storage/db";
+import { eraseAllData, exportBackupData, importBackupData, listAudit, type BackupData } from "../storage/db";
+import type { AuditEntry } from "../types";
 import styles from "./ProfileSheet.module.css";
 
 const LAST_BACKUP_KEY = "sd-last-backup-at";
@@ -26,6 +27,12 @@ export function StorageSection() {
   const [restorePass, setRestorePass] = useState("");
   const [preview, setPreview] = useState<BackupData | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [audit, setAudit] = useState<AuditEntry[]>([]);
+  const [eraseArmed, setEraseArmed] = useState(false);
+
+  useEffect(() => {
+    void listAudit().then((rows) => setAudit(rows.slice(0, 12))).catch(() => {});
+  }, []);
 
   const mismatch = encrypt && pass2.length > 0 && pass !== pass2;
   const canBackup = !encrypt || (pass.length >= 8 && pass === pass2);
@@ -166,6 +173,36 @@ export function StorageSection() {
               <button type="button" className={styles.danger} onClick={confirmRestore}>Replace and restore</button>
               <button type="button" className={styles.secondary} onClick={cancelRestore}>Cancel</button>
             </div>
+          </div>
+        )}
+      </div>
+
+      <div className={styles.subBlock}>
+        <span className={styles.label}>Recent edits</span>
+        {audit.length === 0 ? (
+          <p className={styles.fieldHint}>Edits, imports, and restores are recorded on this device.</p>
+        ) : (
+          <ul className={styles.privacyList}>
+            {audit.map((entry) => (
+              <li key={entry.id}>{new Date(entry.at).toLocaleString()} — {entry.summary}</li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <div className={styles.subBlock}>
+        <span className={styles.label}>Erase everything</span>
+        <p className={styles.fieldHint}>Removes transactions, categories, rules, statement files, and the audit log from this browser. Download a backup first if you might need them.</p>
+        {eraseArmed ? (
+          <div className={styles.actions}>
+            <button type="button" className={styles.danger} onClick={() => {
+              void eraseAllData().then(() => window.location.reload());
+            }}>Erase all data</button>
+            <button type="button" className={styles.secondary} onClick={() => setEraseArmed(false)}>Cancel</button>
+          </div>
+        ) : (
+          <div className={styles.actions}>
+            <button type="button" className={styles.danger} onClick={() => setEraseArmed(true)}>Erase all data…</button>
           </div>
         )}
       </div>
