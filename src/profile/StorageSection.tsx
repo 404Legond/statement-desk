@@ -180,7 +180,7 @@ export function StorageSection() {
       <div className={styles.subBlock}>
         <span className={styles.label}>Recent edits</span>
         {audit.length === 0 ? (
-          <p className={styles.fieldHint}>Edits, imports, and restores are recorded on this device.</p>
+          <p className={styles.fieldHint}>Edits, imports, and restores update your ledger automatically.</p>
         ) : (
           <ul className={styles.privacyList}>
             {audit.map((entry) => (

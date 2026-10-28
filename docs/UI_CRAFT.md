@@ -27,7 +27,7 @@ Skills order before any UI touch: **Professional UI designer → Software engine
 - Menus: portal + fixed position, 40px rows, section label, Escape/arrow keys, never clipped by overflow.
 - Settings: dialog with header / body / footer (Cancel + Save). Local-only copy.
 - Create (+): soft green filled row in sidebar; menu lists Import / Add income / Add expense / Export.
-- Privacy chip: “Private · local only” in sidebar foot — always visible.
+- Sidebar foot stays clean — no privacy slogan chrome.
 
 ## Don’t
 

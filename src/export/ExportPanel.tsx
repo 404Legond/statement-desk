@@ -15,7 +15,7 @@ const MENU: {
 }[] = [
   { format: "csv", label: "CSV", detail: "Flat ledger · date, description, amount, type, category" },
   { format: "xlsx", label: "XLSX", detail: "Excel workbook · single Ledger sheet" },
-  { format: "pdf", label: "PDF summary", detail: "Totals and line items · rendered on this device" },
+  { format: "pdf", label: "PDF summary", detail: "Totals and line items" },
   { format: "json", label: "JSON ledger", detail: "Transaction dump. A full backup (categories, rules, audit) is in Settings." },
   {
     format: "qb-csv",
@@ -101,7 +101,7 @@ export function ExportPanel() {
         const { blob, filename } = buildExport(format, slice, categories);
         downloadBlob(blob, filename);
         setMessage(
-          `Downloaded ${filename} · ${slice.length} of ${txns.length} rows · scope: ${scopeLabel(scope)} · this device only`,
+          `Downloaded ${filename} · ${slice.length} of ${txns.length} rows · scope: ${scopeLabel(scope)}`,
         );
       } catch (err) {
         setMessage(err instanceof Error ? err.message : "Export failed.");
@@ -117,7 +117,7 @@ export function ExportPanel() {
       <section className={styles.main}>
         <div className={styles.banner} role="note">
           <span className={styles.bannerDot} aria-hidden />
-          Downloads stay on this device. Nothing is uploaded.
+          Choose a format, then download. Scope chips and dates filter the rows included.
         </div>
 
         <div className={styles.scopeBar} role="group" aria-label="Export scope">
@@ -215,7 +215,7 @@ export function ExportPanel() {
         </ul>
         <p className={styles.h}>Privacy</p>
         <ul className={styles.facts}>
-          <li>Generated on this device</li>
+          <li>Ready to download</li>
           <li>No network for statement data</li>
           <li>CLI reads a JSON backup only</li>
         </ul>

@@ -151,7 +151,7 @@ export function AccountMenu({
         </span>
         <span className={styles.identity}>
           <span className={styles.name}>{name || "No name set"}</span>
-          <span className={styles.caption}>Private, local only</span>
+          <span className={styles.caption}>{profile.workspaceName || "Personal workspace"}</span>
         </span>
       </div>
       {GROUPS.map((group) => (

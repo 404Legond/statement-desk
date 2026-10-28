@@ -141,10 +141,10 @@ export function AppShell({
     : "Export";
   const pageSub =
     active === "ledger" ? "Income and expenditures — edit cells inline, flag rows for review."
-    : active === "import" ? "Drop a CSV or PDF. Extraction runs on this device — nothing is uploaded."
+    : active === "import" ? "Drop a CSV or PDF statement to extract and review rows."
     : active === "categories" ? "Suggest-only rules never overwrite a category you already set."
     : active === "taxes" ? "Year totals by tax line. Unspecified rows are not deducted."
-    : active === "export" ? "Downloads are generated in this browser. Nothing is uploaded."
+    : active === "export" ? "Download CSV, Excel, or a PDF summary of your ledger."
     : null;
 
   return (
@@ -285,9 +285,6 @@ export function AppShell({
           ))}
         </nav>
 
-        <div className={styles.sidebarFoot}>
-          <p className={styles.privacyHint}>Private · local only</p>
-        </div>
       </aside>
 
       <main className={styles.main} data-page={active}>

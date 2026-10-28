@@ -67,7 +67,7 @@ export function ProfileSheet({ profile, intent = "settings", onClose }: { profil
           <section className={styles.section} aria-labelledby="sd-settings-profile">
             <div className={styles.sectionHead}>
               <h3 id="sd-settings-profile" className={styles.sectionTitle}>Profile</h3>
-              <p className={styles.helper}>How you appear in the app. Stored only on this device.</p>
+              <p className={styles.helper}>How you appear in the app.</p>
             </div>
             <div className={styles.identity}>
               <span className={styles.avatar} aria-hidden>{initials(name) || "?"}</span>
@@ -89,25 +89,12 @@ export function ProfileSheet({ profile, intent = "settings", onClose }: { profil
             </label>
           </section>
 
-          <section className={styles.section} aria-labelledby="sd-settings-privacy">
-            <div className={styles.sectionHead}>
-              <h3 id="sd-settings-privacy" className={styles.sectionTitle}>Data & privacy</h3>
-              <p className={styles.helper}>
-                Statements, transactions, and rules stay in this browser. Nothing is uploaded — no account, no cloud sync, no analytics.
-              </p>
-            </div>
-            <ul className={styles.privacyList}>
-              <li>Ledger data lives in IndexedDB on this device</li>
-              <li>Profile name is localStorage only</li>
-              <li>Exports are generated as local file downloads</li>
-            </ul>
-          </section>
         </form>
         <StorageSection />
 
         <footer className={styles.footer}>
           <span className={styles.status} aria-live="polite">
-            {savedAt && !dirty ? "Saved on this device" : dirty ? "Unsaved changes" : ""}
+            {savedAt && !dirty ? "Saved" : dirty ? "Unsaved changes" : ""}
           </span>
           <div className={styles.footerActions}>
             <button type="button" className={styles.secondary} onClick={onClose}>Cancel</button>

@@ -110,7 +110,7 @@ export function TaxPanel({ transactions, categories, onChanged }: Props) {
     };
     const stamp = (custom ? from || "all" : String(year));
     downloadBlob(blob, `statement-desk-tax-${stamp}.csv`);
-    setMessage("Tax CSV downloaded on this device. Nothing was uploaded.");
+    setMessage("Tax CSV downloaded.");
   }
 
   function downloadPdf() {
@@ -119,7 +119,7 @@ export function TaxPanel({ transactions, categories, onChanged }: Props) {
     copy.set(bytes);
     const stamp = custom ? from || "all" : String(year);
     downloadBlob(new Blob([copy], { type: "application/pdf" }), `statement-desk-tax-${stamp}.pdf`);
-    setMessage("Tax PDF downloaded on this device. Nothing was uploaded.");
+    setMessage("Tax PDF downloaded.");
   }
 
   function printSummary() {

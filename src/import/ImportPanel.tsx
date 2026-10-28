@@ -229,14 +229,14 @@ export function ImportPanel({ onCommitted }: Props = {}) {
         setProcessState("idle");
         setActiveStep(0);
         setStatusMsg(
-          "File stored in this browser only. Click Process statement to extract text on this device.",
+          "File ready. Click Process statement to extract rows.",
         );
       } catch (e) {
         setFile(null);
         setStatementId(null);
         setProcessState("error");
         setStatusMsg(
-          e instanceof Error ? e.message : "Could not store that file on this device.",
+          e instanceof Error ? e.message : "Could not store that file.",
         );
         setActiveStep(-1);
       } finally {
@@ -314,7 +314,7 @@ export function ImportPanel({ onCommitted }: Props = {}) {
         setActiveStep(2);
         setProcessState("ocr-pending");
         setStatusMsg(
-          "Image OCR isn’t hooked up yet. PDF text extract runs entirely on this device — drop a text PDF, or keep this file for later.",
+          "Image OCR isn’t hooked up yet. Drop a text PDF, or keep this file for later.",
         );
         return;
       }
@@ -344,7 +344,7 @@ export function ImportPanel({ onCommitted }: Props = {}) {
       } else {
         setProcessState("ocr-pending");
         setStatusMsg(
-          "PDF text was read on this device, but no date+amount lines were detected. Nothing was invented.",
+          "PDF text was read, but no date+amount lines were detected.",
         );
       }
     } catch (e) {
@@ -399,7 +399,7 @@ export function ImportPanel({ onCommitted }: Props = {}) {
       setConfirmedCount(rows.length);
       setProcessState("confirmed");
       setStatusMsg(
-        `Added ${rows.length} row${rows.length === 1 ? "" : "s"} to the ledger on this device. ${rows.filter((r) => r.category).length} matched a rule. The rest stay Needs review until you categorize them.`,
+        `Added ${rows.length} row${rows.length === 1 ? "" : "s"} to the ledger. ${rows.filter((r) => r.category).length} matched a rule. The rest stay Needs review until you categorize them.`,
       );
     } catch (e) {
       setProcessState("error");
@@ -410,7 +410,7 @@ export function ImportPanel({ onCommitted }: Props = {}) {
   };
 
   const dropMeta = file
-    ? `${formatBytes(file.size)} · ${mimeLabel(file)} · stored on this device`
+    ? `${formatBytes(file.size)} · ${mimeLabel(file)}`
     : "or click to choose · CSV, PDF, JPG, PNG · up to 50 MB · never uploaded";
 
   // Esc closes confirm; with a file and no rows yet, Enter runs Process.
@@ -482,7 +482,7 @@ export function ImportPanel({ onCommitted }: Props = {}) {
                   {file.name}
                 </p>
                 <p className={styles.dropSub}>
-                  {formatBytes(file.size)} · {keep ? "Stored on this device" : "Held in memory only"}
+                  {formatBytes(file.size)} · {keep ? "Kept after import" : "Cleared after import"}
                 </p>
               </div>
               <span className={styles.fileReady}>
@@ -538,7 +538,7 @@ export function ImportPanel({ onCommitted }: Props = {}) {
                   <span>PDF</span>
                   <span>JPG</span>
                   <span>PNG</span>
-                  <span>Local only</span>
+                  <span>CSV / PDF</span>
                 </div>
               </div>
               <button
@@ -586,15 +586,15 @@ export function ImportPanel({ onCommitted }: Props = {}) {
                       ? "Text read — no rows yet"
                       : "Not ready yet"
                     : processState === "extracting"
-                      ? "Extracting on this device"
+                      ? "Extracting…"
                       : "Status"}
             </strong>
             <span>{statusMsg}</span>
             {file && isPdfFile(file) && extractMeta && (
-              <span className={styles.statusHint}>pdf.js · this device only · nothing uploaded</span>
+              <span className={styles.statusHint}>Reading PDF text…</span>
             )}
             {file && isCsvFile(file) && extractMeta && (
-              <span className={styles.statusHint}>CSV parsed in this browser · nothing uploaded</span>
+              <span className={styles.statusHint}>Parsing CSV…</span>
             )}
           </div>
         )}
@@ -796,7 +796,7 @@ export function ImportPanel({ onCommitted }: Props = {}) {
                     <div>
                       <p className={styles.emptyExtractTitle}>How import works</p>
                       <p className={styles.emptyExtractText}>
-                        Private on this device — Select → Extract → Review → Confirm. Nothing leaves this computer.
+                        Select a statement, extract rows, review them, then confirm into the ledger.
                       </p>
                     </div>
                     <ul className={styles.needList} aria-label="What you need">
@@ -809,12 +809,12 @@ export function ImportPanel({ onCommitted }: Props = {}) {
                     <div className={styles.howCard}>
                       <span className={styles.howNum}>1</span>
                       <strong>Select</strong>
-                      <p>Drop or choose a PDF, JPG, or PNG. Stored in this browser only.</p>
+                      <p>Drop or choose a PDF, JPG, or PNG statement.</p>
                     </div>
                     <div className={styles.howCard}>
                       <span className={styles.howNum}>2</span>
                       <strong>Extract</strong>
-                      <p>pdf.js reads text on this device. No upload, no cloud OCR.</p>
+                      <p>We pull dates and amounts from the file for your review.</p>
                     </div>
                     <div className={styles.howCard}>
                       <span className={styles.howNum}>3</span>
@@ -828,9 +828,9 @@ export function ImportPanel({ onCommitted }: Props = {}) {
                     </div>
                   </div>
                   <ul className={styles.emptyChecklist}>
-                    <li>What: statement bytes + text pdf.js reads locally</li>
-                    <li>Where: this browser’s IndexedDB on your computer</li>
-                    <li>Leaves device: never — no upload, no analytics</li>
+                    <li>Text PDFs work best (up to 50 MB)</li>
+                    <li>You review every row before it hits the ledger</li>
+                    <li>Duplicates stay unchecked until you decide</li>
                   </ul>
                 </>
               ) : (
@@ -839,11 +839,11 @@ export function ImportPanel({ onCommitted }: Props = {}) {
                   <p className={styles.emptyExtractText}>
                     {processState === "ocr-pending"
                       ? extractMeta
-                        ? `Read ${extractMeta} locally — no date+amount lines matched. Nothing was invented.`
-                        : "Image OCR isn’t ready yet. PDF text extract runs on this device when you Process a PDF."
+                        ? `Read ${extractMeta} — no date+amount lines matched.`
+                        : "Image OCR isn’t ready yet. Process a text PDF for best results."
                       : processState === "extracting"
-                        ? "Extracting text on this device…"
-                        : "Process the statement when you’re ready. Extraction stays on this device for review."}
+                        ? "Extracting text…"
+                        : "Process the statement when you’re ready, then review the extracted rows."}
                   </p>
                   <ul className={styles.emptyChecklist}>
                     <li>Process a text PDF for best results</li>
@@ -882,16 +882,13 @@ export function ImportPanel({ onCommitted }: Props = {}) {
           })}
         </ol>
 
-        <h2 className={styles.h}>Privacy</h2>
+        <h2 className={styles.h}>Tips</h2>
         <ul className={styles.facts}>
           <li>
-            <strong>What:</strong> your statement file and any text pdf.js reads from it.
+            <strong>Best files:</strong> text PDFs or CSVs with clear dates and amounts.
           </li>
           <li>
-            <strong>Where:</strong> this browser’s IndexedDB on your computer only.
-          </li>
-          <li>
-            <strong>Leaves device:</strong> never — no upload, no cloud OCR, no analytics.
+            <strong>Review:</strong> edit types and categories before you confirm.
           </li>
           <li>
             Uncertain rows stay <span className={styles.pill}>Needs review</span> after confirm.
@@ -975,7 +972,7 @@ export function ImportPanel({ onCommitted }: Props = {}) {
             </h2>
             <p className={styles.confirmBody}>
               Add <strong className={styles.mono}>{keptCount}</strong> kept row
-              {keptCount === 1 ? "" : "s"} to the ledger on this device
+              {keptCount === 1 ? "" : "s"} to the ledger
               {dupCount ? (
                 <>
                   {" "}
@@ -983,7 +980,7 @@ export function ImportPanel({ onCommitted }: Props = {}) {
                   {dupCount === 1 ? "" : "s"} stay unchecked)
                 </>
               ) : null}
-              . Rows land as Needs review with empty category. Nothing is uploaded.
+              . Rows land as Needs review until you categorize them.
             </p>
             <div className={styles.confirmActions}>
               <button
