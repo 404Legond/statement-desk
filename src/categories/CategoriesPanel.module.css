@@ -56,15 +56,22 @@ button:disabled { opacity: 0.45; cursor: default; }
 .hit strong { color: var(--sd-ink); font-weight: 600; }
 .layout {
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: none;
+  grid-template-rows: max-content;
+  grid-auto-rows: max-content;
   align-content: start;
+  align-items: start;
 }
-.layout .main,
-.layout .side {
-  min-height: auto;
+/* Local classes only. A selector aimed at the shared panel .main or .grow hash never matches. */
+.layout .section {
+  min-height: max-content;
+  height: auto;
   overflow: visible;
 }
-.layout .grow { flex: none; }
+.layout .rulesCard {
+  flex: none;
+  height: auto;
+  min-height: 0;
+}
 .catList {
   display: flex;
   flex-direction: column;
@@ -77,10 +84,11 @@ button:disabled { opacity: 0.45; cursor: default; }
 }
 .catHead, .catRow {
   display: grid;
-  grid-template-columns: minmax(280px, 1.4fr) 120px minmax(320px, 2.4fr) 140px 40px 72px;
+  grid-template-columns: minmax(188px, 1.15fr) 104px minmax(352px, 2.4fr) 112px 28px 72px;
   gap: 8px;
   align-items: center;
-  min-width: 1040px;
+  width: 100%;
+  min-width: 0;
 }
 .catHead {
   font-size: 11px;
@@ -96,8 +104,11 @@ button:disabled { opacity: 0.45; cursor: default; }
   min-width: 0;
   font-weight: 500;
   text-align: left;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: break-word;
+  line-height: 1.35;
 }
+.catRow .danger { white-space: nowrap; }
 .catRow .select { width: 100%; min-width: 0; }
 .kind { font-size: 11px; color: var(--sd-ink-muted); text-transform: uppercase; letter-spacing: 0.04em; }
 

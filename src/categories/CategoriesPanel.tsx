@@ -226,8 +226,8 @@ export function CategoriesPanel({ onSaved, onDataChange }: Props) {
         </div>
       )}
 
-      <div className={s.main}>
-        <section className={`${s.card} ${s.grow}`} aria-label="Rules">
+      <div className={`${s.main} ${styles.section}`}>
+        <section className={`${s.card} ${styles.rulesCard}`} aria-label="Rules">
           <h3>Rules · first match wins</h3>
           {!ready ? (
             <p className={s.muted}>Loading…</p>
@@ -414,7 +414,7 @@ export function CategoriesPanel({ onSaved, onDataChange }: Props) {
         </section>
       </div>
 
-      <aside className={s.side}>
+      <aside className={`${s.side} ${styles.section}`}>
         <section className={s.card} aria-label="Categories">
           <h3>Categories ({cats.length})</h3>
           <div className={styles.catHead} aria-hidden>
@@ -445,6 +445,7 @@ export function CategoriesPanel({ onSaved, onDataChange }: Props) {
                   <button
                     type="button"
                     className={`${styles.link} ${styles.name}`}
+                    title={c.name}
                     onClick={() => setEditing({ id: c.id, name: c.name })}
                   >
                     {c.name}
