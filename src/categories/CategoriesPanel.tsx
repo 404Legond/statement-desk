@@ -193,7 +193,7 @@ export function CategoriesPanel({ onSaved, onDataChange }: Props) {
     : [];
 
   return (
-    <div className={s.page}>
+    <div className={`${s.page} ${styles.layout}`}>
       <header className={s.header}>
         <p className={s.muted}>
           {ready
@@ -412,6 +412,14 @@ export function CategoriesPanel({ onSaved, onDataChange }: Props) {
       <aside className={s.side}>
         <section className={s.card} aria-label="Categories">
           <h3>Categories ({cats.length})</h3>
+          <div className={styles.catHead} aria-hidden>
+            <span>Name</span>
+            <span>Kind</span>
+            <span>Tax line</span>
+            <span>Default</span>
+            <span />
+            <span />
+          </div>
           <ul className={styles.catList}>
             {cats.map((c) => (
               <li key={c.id} className={styles.catRow}>

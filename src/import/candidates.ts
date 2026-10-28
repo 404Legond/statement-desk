@@ -25,6 +25,8 @@ export type TextCandidate = {
   importKey?: string;
   /** Card payment / transfer. Not income. */
   transfer?: boolean;
+  /** Category chosen in review. Wins over the transfer default. */
+  categoryId?: string;
   /** Row-level problem the user should see before confirming. */
   issue?: string;
   /** Shown while the row stays checked, for example a possible refund of a same-day charge. */

@@ -1,5 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
-import { DEFAULT_CATEGORIES } from "../categories/defaults";
+import { BUSINESS_EXPENSE_CATEGORIES, DEFAULT_CATEGORIES } from "../categories/defaults";
 import { calendarDate, isValidIsoDate } from "../import/dates";
 import { amountCentsOf, centsToNumber, formatCents, readCents } from "../money";
 import type { AppMeta, AuditEntry, Category, Rule, Transaction, TransactionType } from "../types";
@@ -89,6 +89,26 @@ export async function ensureSeeded(): Promise<void> {
     } as AppMeta & { key: string });
   }
   await neutralizePresetTaxDefaults();
+  await ensureBusinessExpenseCategories();
+}
+
+/**
+ * Add the Schedule C expense categories when they are missing.
+ * Matches on id or exact name so a renamed or hand-built row is left alone.
+ * Never deletes or rewrites an existing category.
+ */
+export async function ensureBusinessExpenseCategories(): Promise<number> {
+  const db = await getDb();
+  const cats = await db.getAll("categories");
+  const ids = new Set(cats.map((cat) => cat.id));
+  const names = new Set(cats.map((cat) => cat.name.trim().toLowerCase()));
+  const missing = BUSINESS_EXPENSE_CATEGORIES.filter(
+    (cat) => !ids.has(cat.id) && !names.has(cat.name.trim().toLowerCase()),
+  );
+  if (!missing.length) return 0;
+  const tx = db.transaction("categories", "readwrite");
+  await Promise.all([...missing.map((cat) => tx.store.put(cat)), tx.done]);
+  return missing.length;
 }
 
 export function normalizeTransaction(t: Transaction): Transaction {

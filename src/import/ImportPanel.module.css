@@ -226,11 +226,11 @@
 .muted { font-weight: 400; font-size: 12px; color: var(--sd-ink-muted); }
 .cols {
   display: grid;
-  grid-template-columns: 36px 96px minmax(120px, 1fr) 72px 96px minmax(72px, 88px);
+  grid-template-columns: 36px 96px minmax(140px, 1fr) 112px minmax(160px, 200px) 88px minmax(64px, 80px);
   align-items: center;
   gap: 8px;
   padding: 0 14px;
-  min-width: 0;
+  min-width: 860px;
   height: 32px;
   background: var(--sd-surface-muted);
   border-bottom: 1px solid var(--sd-border);
@@ -471,11 +471,11 @@
 
 .dataRow {
   display: grid;
-  grid-template-columns: 36px 96px minmax(120px, 1fr) 72px 96px minmax(72px, 88px);
+  grid-template-columns: 36px 96px minmax(140px, 1fr) 112px minmax(160px, 200px) 88px minmax(64px, 80px);
   gap: 8px;
   align-items: center;
   padding: 0 14px;
-  min-width: 0;
+  min-width: 860px;
   min-height: 40px;
   border-bottom: 1px solid var(--sd-border);
   font-size: 13px;
@@ -503,8 +503,10 @@
   border-color: var(--sd-link);
   box-shadow: 0 0 0 3px rgba(0, 119, 197, 0.16);
 }
-.typeBtn {
+.typeBtn, .typeSelect {
   height: 28px;
+  width: 100%;
+  min-width: 0;
   padding: 0 8px;
   border-radius: 999px;
   border: 1px solid var(--sd-border-strong);
