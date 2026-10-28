@@ -97,13 +97,15 @@ export function markDuplicates(
   const buried = new Set(tombstones.filter(Boolean));
 
   const seenInFile = new Map<string, number>();
-  return candidates.map((c) => {
+  const matchedLedger = new Map<string, number>();
+  const marked = candidates.map((c) => {
     const fp = c.importKey || importFingerprint(c);
     const id = `${fp}|${c.type}`;
     const left = sameType.get(id) ?? 0;
     if (left > 0) {
       sameType.set(id, left - 1);
       seenInFile.set(id, (seenInFile.get(id) ?? 0) + 1);
+      matchedLedger.set(id, (matchedLedger.get(id) ?? 0) + 1);
       return { ...c, importKey: fp, note: undefined, duplicate: true, duplicateSource: "ledger" as const, keep: false, confidence: "low" as const };
     }
     if (buried.has(fp)) {
@@ -123,6 +125,16 @@ export function markDuplicates(
     }
     const fileSeen = seenInFile.get(id) ?? 0;
     seenInFile.set(id, fileSeen + 1);
+    if (fileSeen > 0 && (matchedLedger.get(id) ?? 0) > 0) {
+      return {
+        ...c,
+        importKey: fp,
+        duplicate: false,
+        duplicateSource: undefined,
+        keep: true,
+        note: "likely repeat purchase",
+      };
+    }
     if (fileSeen > 0) {
       return { ...c, importKey: fp, note: undefined, duplicate: true, duplicateSource: "file" as const, confidence: "low" as const };
     }
@@ -130,6 +142,23 @@ export function markDuplicates(
       return { ...c, importKey: fp, note: undefined, duplicate: false, duplicateSource: undefined, keep: true };
     }
     return { ...c, importKey: fp, duplicate: false, duplicateSource: undefined };
+  });
+
+  const typesInFile = new Map<string, Set<TransactionType>>();
+  for (const row of marked) {
+    const fp = row.importKey;
+    if (!fp) continue;
+    const set = typesInFile.get(fp) ?? new Set();
+    set.add(row.type);
+    typesInFile.set(fp, set);
+  }
+  return marked.map((row) => {
+    if (!row.keep || row.duplicate || row.note === "likely repeat purchase") return row;
+    const fp = row.importKey;
+    if (fp && typesInFile.get(fp)?.has(oppositeType(row.type))) {
+      return { ...row, duplicate: false, duplicateSource: undefined, keep: true, note: "possible sign-flipped duplicate" };
+    }
+    return row;
   });
 }
 
