@@ -33,6 +33,11 @@ const FIELD_LABEL: Record<RuleMatchField, string> = {
   merchant: "Merchant",
 };
 
+function taxLineTitle(id: string | undefined): string {
+  const line = TAX_LINES.find((item) => item.id === id);
+  return line ? `${line.form} ${line.line} — ${line.label}` : "Tax line";
+}
+
 type Props = { onSaved?: (iso: string) => void; onDataChange?: () => void };
 
 /** Live categories + suggest-only rules. Never overwrites a set category. */
@@ -461,6 +466,7 @@ export function CategoriesPanel({ onSaved, onDataChange }: Props) {
                   className={styles.select}
                   value={c.taxLine ?? ""}
                   aria-label={`Tax line for ${c.name}`}
+                  title={taxLineTitle(c.taxLine)}
                   onChange={(e) => commitCats(setCategoryTax(cats, c.id, { taxLine: e.target.value || undefined }))}
                 >
                   <option value="">Tax line…</option>

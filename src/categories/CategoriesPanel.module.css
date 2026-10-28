@@ -54,7 +54,17 @@ button:disabled { opacity: 0.45; cursor: default; }
 .tester { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-top: 8px; border-top: 1px solid var(--sd-border); }
 .hit { font-size: 12px; color: var(--sd-ink-muted); }
 .hit strong { color: var(--sd-ink); font-weight: 600; }
-.layout { grid-template-columns: minmax(0, 1fr); }
+.layout {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: none;
+  align-content: start;
+}
+.layout .main,
+.layout .side {
+  min-height: auto;
+  overflow: visible;
+}
+.layout .grow { flex: none; }
 .catList {
   display: flex;
   flex-direction: column;
@@ -67,10 +77,10 @@ button:disabled { opacity: 0.45; cursor: default; }
 }
 .catHead, .catRow {
   display: grid;
-  grid-template-columns: minmax(280px, 1.6fr) 120px minmax(220px, 2fr) 140px 40px 72px;
+  grid-template-columns: minmax(280px, 1.4fr) 120px minmax(320px, 2.4fr) 140px 40px 72px;
   gap: 8px;
   align-items: center;
-  min-width: 900px;
+  min-width: 1040px;
 }
 .catHead {
   font-size: 11px;
