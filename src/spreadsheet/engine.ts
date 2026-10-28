@@ -1,5 +1,5 @@
 import { isValidIsoDate, localIsoDate } from "../import/dates";
-import { amountCentsOf, centsToNumber, numberToCents, parseToCents } from "../money";
+import { amountCentsOf, centsToNumber, formatCents, numberToCents, parseToCents } from "../money";
 import type { Transaction, TransactionType } from "../types";
 
 /** Pure, immutable ledger operations. UI and storage call these; nothing here touches I/O. */
@@ -17,7 +17,14 @@ export type Filter = {
   needsReview?: boolean;
 };
 
-export type Totals = { income: number; expenditure: number; net: number };
+export type Totals = {
+  income: number;
+  expenditure: number;
+  net: number;
+  incomeCents: number;
+  expenditureCents: number;
+  netCents: number;
+};
 
 const now = () => new Date().toISOString();
 let seq = 0;
@@ -37,10 +44,10 @@ export function isValidDate(s: string): boolean {
 
 export function createRow(type: TransactionType, init: Partial<Transaction> = {}): Transaction {
   const t = now();
-  const cents =
-    typeof init.amountCents === "number" && Number.isInteger(init.amountCents)
-      ? Math.abs(init.amountCents)
-      : Math.abs(numberToCents(init.amount ?? 0));
+  const explicit = typeof init.amountCents === "number" && Number.isInteger(init.amountCents)
+    ? init.amountCents
+    : numberToCents(typeof init.amount === "number" ? init.amount : 0);
+  const cents = Math.abs(explicit ?? 0);
   return {
     id: newId(),
     date: localIsoDate(),
@@ -117,10 +124,21 @@ export function bulkUpdate(rows: Transaction[], ids: Iterable<string>, patch: Bu
   return rows.map((r) => (set.has(r.id) ? { ...r, ...patch, updatedAt: t } : r));
 }
 
+/** Amount search hits both 1234.50 and 1,234.50. */
+export function matchesSearch(row: Pick<Transaction, "description" | "merchant" | "category" | "account" | "amount" | "amountCents">, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  const plain = formatCents(amountCentsOf(row), { symbol: false, grouping: false }).toLowerCase();
+  const grouped = formatCents(amountCentsOf(row), { symbol: false, grouping: true }).toLowerCase();
+  const flat = q.replace(/[$,]/g, "");
+  return [row.description, row.merchant ?? "", row.category, row.account ?? "", plain, grouped].some((value) => value.toLowerCase().includes(q))
+    || plain.replace(/[$,]/g, "").includes(flat);
+}
+
 export function applyFilter(rows: Transaction[], f: Filter = {}): Transaction[] {
   const q = f.search?.trim().toLowerCase();
   return rows.filter((r) => {
-    if (q && ![r.description, r.merchant ?? "", r.category, r.account ?? ""].some((v) => v.toLowerCase().includes(q))) return false;
+    if (q && !matchesSearch(r, q)) return false;
     if (f.dateFrom && r.date < f.dateFrom) return false;
     if (f.dateTo && r.date > f.dateTo) return false;
     if (f.category && r.category !== f.category) return false;
@@ -138,7 +156,7 @@ export function sortRows(rows: Transaction[], key: SortKey = "manual", dir: Sort
     .map((r, i) => [r, i] as const)
     .sort(([a, ai], [b, bi]) => {
       const c =
-        key === "amount" ? a.amount - b.amount : a[key].localeCompare(b[key]);
+        key === "amount" ? amountCentsOf(a) - amountCentsOf(b) : a[key].localeCompare(b[key]);
       return c !== 0 ? c * m : ai - bi;
     })
     .map(([r]) => r);
@@ -151,7 +169,14 @@ export function totals(rows: Transaction[]): Totals {
     const c = amountCentsOf(r);
     if (r.type === "income") inc += c; else exp += c;
   }
-  return { income: centsToNumber(inc), expenditure: centsToNumber(exp), net: centsToNumber(inc - exp) };
+  return {
+    incomeCents: inc,
+    expenditureCents: exp,
+    netCents: inc - exp,
+    income: centsToNumber(inc),
+    expenditure: centsToNumber(exp),
+    net: centsToNumber(inc - exp),
+  };
 }
 
 export function view(rows: Transaction[], type: TransactionType, f: Filter, key: SortKey, dir: SortDir) {

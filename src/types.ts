@@ -9,7 +9,10 @@ export type Transaction = {
   description: string;
   /** Positive dollar view of `amountCents` (cents / 100). Do not sum this field. */
   amount: number;
-  /** Canonical non-negative integer cents. Preferred over `amount` for all math. */
+  /**
+   * Canonical integer cents. New rows are non-negative and `type` carries the column.
+   * A legacy negative value keeps its sign so it is not deducted as a positive.
+   */
   amountCents?: number;
   type: TransactionType;
   /** Category id. Older rows may still hold a display name; the ledger resolves either. */
@@ -25,6 +28,13 @@ export type Transaction = {
   taxTreatment?: TaxTreatment;
   /** When set, overrides the category deductible default. */
   deductible?: boolean;
+  /** Tax line chosen for this row. Wins over the category line. */
+  taxLine?: string;
+  /**
+   * Fingerprint from the statement row at import time (account, date, cents, description).
+   * Edits do not change it, so a later import of the same line still matches.
+   */
+  importKey?: string;
   createdAt: string;
   updatedAt: string;
 };

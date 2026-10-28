@@ -38,7 +38,8 @@ describe("tax summary", () => {
     expect(summary.netProfitCents).toBe(-1599);
     expect(summary.personalIncomeCents).toBe(200000);
     expect(summary.personalExpenseCents).toBe(8000);
-    expect(summary.excludedCents).toBe(5000);
+    expect(summary.excludedOutCents).toBe(5000);
+    expect(summary.excludedCents).toBe(-5000);
     expect(summary.lines.map((l) => l.id)).toEqual(["schc-18"]);
   });
 

@@ -1,3 +1,4 @@
+import { calendarDate } from "../import/dates";
 import { amountCentsOf, formatCents, type Cents } from "../money";
 import type { Category, Transaction } from "../types";
 import { categoryDeductibleDefault, categoryDefaultTreatment, categoryTaxLineId, taxLineById } from "./lines";
@@ -10,8 +11,14 @@ export type TaxBuckets = {
   personalIncomeCents: Cents;
   personalExpenseCents: Cents;
   excludedCents: Cents;
+  excludedInCents: Cents;
+  excludedOutCents: Cents;
   unspecifiedCount: number;
+  /** Net of unspecified in minus out. */
   unspecifiedCents: Cents;
+  unspecifiedInCents: Cents;
+  unspecifiedOutCents: Cents;
+  rangeError: string | null;
   needsReviewCount: number;
   unmappedCount: number;
 };
@@ -51,9 +58,45 @@ export function yearBounds(year: number): { from: string; to: string } {
 }
 
 export function inDateRange(date: string, from?: string, to?: string): boolean {
-  if (from && date < from) return false;
-  if (to && date > to) return false;
+  const day = calendarDate(date);
+  if (from && day < from) return false;
+  if (to && day > to) return false;
   return true;
+}
+
+export function lineRank(line: string): number {
+  const m = /^(\d+)([a-z])?$/i.exec(line.trim());
+  if (!m) return 1_000_000;
+  const letter = m[2] ? m[2].toLowerCase().charCodeAt(0) - 96 : 0;
+  return Number(m[1]) * 100 + letter;
+}
+
+/** Money in and money out, keeping a legacy negative amount's sign. */
+export function flowOf(tx: Transaction): { inn: Cents; out: Cents } {
+  const raw = amountCentsOf(tx);
+  if (raw < 0) {
+    if (tx.type === "income") return { inn: 0, out: -raw };
+    return { inn: -raw, out: 0 };
+  }
+  if (tx.type === "income") return { inn: raw, out: 0 };
+  return { inn: 0, out: raw };
+}
+
+/** Signed effect on an income line (positive) or expense line (positive = expense). */
+export function lineEffect(tx: Transaction, kind: "income" | "expense" | "contra-income"): Cents {
+  const raw = amountCentsOf(tx);
+  if (raw < 0) return raw;
+  if (kind === "expense") return tx.type === "income" ? -raw : raw;
+  if (kind === "contra-income") return -raw;
+  return tx.type === "expenditure" ? -raw : raw;
+}
+
+/** Business mark requires a tax line so the row is not silently non-deductible. */
+export function applyBusinessMark(tx: Transaction, taxLineId: string | null | undefined): Transaction | { error: string } {
+  if (!taxLineId || taxLineId === "unmapped") {
+    return { error: "Choose a tax line before marking this row business." };
+  }
+  return { ...tx, taxTreatment: "business", taxLine: taxLineId, needsReview: false, updatedAt: new Date().toISOString() };
 }
 
 function categoryName(cat: Category | undefined, id: string): string {
@@ -62,8 +105,9 @@ function categoryName(cat: Category | undefined, id: string): string {
 }
 
 export function classifyTransaction(tx: Transaction, cats: readonly Category[]): ClassifiedRow {
-  const cat = cats.find((c) => c.id === tx.category) ?? cats.find((c) => c.name.toLowerCase() === tx.category.toLowerCase());
-  const taxLineId = tx.category ? categoryTaxLineId(cat) : "unmapped";
+  const cat = cats.find((c) => c.id === tx.category) ?? cats.find((c) => c.name.toLowerCase() === (tx.category ?? "").toLowerCase());
+  const fromRow = tx.taxLine && taxLineById(tx.taxLine).id === tx.taxLine ? tx.taxLine : "";
+  const taxLineId = fromRow || (tx.category ? categoryTaxLineId(cat) : "unmapped");
   const line = taxLineById(taxLineId);
   const treatment = tx.taxTreatment ?? categoryDefaultTreatment(cat) ?? "unspecified";
   const deductibleFlag = typeof tx.deductible === "boolean" ? tx.deductible : categoryDeductibleDefault(cat);
@@ -75,12 +119,14 @@ export function classifyTransaction(tx: Transaction, cats: readonly Category[]):
     role = "unspecified";
   } else if (treatment === "personal" || taxLineId === "personal" || taxLineId === "personal-income" || taxLineId === "w2-wages") {
     role = "personal";
-  } else if (tx.type === "income" || line.kind === "income" || line.kind === "contra-income") {
+  } else if (line.kind === "expense") {
+    role = deductibleFlag || Boolean(tx.taxLine) ? "deductible" : "non-deductible";
+  } else if (line.kind === "income" || line.kind === "contra-income") {
     role = "business-income";
-  } else if (!deductibleFlag || taxLineId === "nondeductible") {
-    role = "non-deductible";
+  } else if (tx.type === "income") {
+    role = "business-income";
   } else {
-    role = "deductible";
+    role = "non-deductible";
   }
 
   return {
@@ -101,6 +147,11 @@ export function buildTaxSummary(
 ): TaxSummary {
   const from = range.from ?? (range.year ? yearBounds(range.year).from : undefined);
   const to = range.to ?? (range.year ? yearBounds(range.year).to : undefined);
+  if (from && to && from > to) {
+    const empty = emptySummary(from, to, range.year ?? null);
+    empty.rangeError = "The start date is after the end date.";
+    return empty;
+  }
   const rows = transactions
     .filter((tx) => inDateRange(tx.date, from, to))
     .map((tx) => classifyTransaction(tx, cats))
@@ -111,40 +162,48 @@ export function buildTaxSummary(
   let personalIncomeCents = 0;
   let personalExpenseCents = 0;
   let excludedCents = 0;
+  let excludedInCents = 0;
+  let excludedOutCents = 0;
   let unspecifiedCount = 0;
-  let unspecifiedCents = 0;
+  let unspecifiedInCents = 0;
+  let unspecifiedOutCents = 0;
   let needsReviewCount = 0;
   let unmappedCount = 0;
   const lineMap = new Map<string, TaxLineTotal>();
 
   for (const row of rows) {
-    const cents = amountCentsOf(row.transaction);
     if (row.transaction.needsReview) needsReviewCount += 1;
     if (row.taxLineId === "unmapped" && row.role !== "personal" && row.role !== "excluded") unmappedCount += 1;
 
+    const flow = flowOf(row.transaction);
     switch (row.role) {
       case "business-income": {
         const line = taxLineById(row.taxLineId);
-        const signed = line.kind === "contra-income" || row.transaction.type === "expenditure" ? -cents : cents;
+        const signed = lineEffect(row.transaction, line.kind === "expense" ? "expense" : line.kind === "contra-income" ? "contra-income" : "income");
         businessIncomeCents += signed;
-        addLine(lineMap, row, Math.abs(signed));
+        addLine(lineMap, row, signed);
         break;
       }
-      case "deductible":
-        deductibleExpenseCents += cents;
-        addLine(lineMap, row, cents);
+      case "deductible": {
+        const signed = lineEffect(row.transaction, "expense");
+        deductibleExpenseCents += signed;
+        addLine(lineMap, row, signed);
         break;
+      }
       case "personal":
-        if (row.transaction.type === "income") personalIncomeCents += cents;
-        else personalExpenseCents += cents;
+        personalIncomeCents += flow.inn;
+        personalExpenseCents += flow.out;
         break;
       case "excluded":
       case "non-deductible":
-        excludedCents += cents;
+        excludedInCents += flow.inn;
+        excludedOutCents += flow.out;
+        excludedCents += flow.inn - flow.out;
         break;
       case "unspecified":
         unspecifiedCount += 1;
-        unspecifiedCents += cents;
+        unspecifiedInCents += flow.inn;
+        unspecifiedOutCents += flow.out;
         break;
       default: {
         const _never: never = row.role;
@@ -164,11 +223,16 @@ export function buildTaxSummary(
     personalIncomeCents,
     personalExpenseCents,
     excludedCents,
+    excludedInCents,
+    excludedOutCents,
     unspecifiedCount,
-    unspecifiedCents,
+    unspecifiedCents: unspecifiedInCents - unspecifiedOutCents,
+    unspecifiedInCents,
+    unspecifiedOutCents,
+    rangeError: null,
     needsReviewCount,
     unmappedCount,
-    lines: [...lineMap.values()].sort((a, b) => a.form.localeCompare(b.form) || a.line.localeCompare(b.line)),
+    lines: [...lineMap.values()].sort((a, b) => lineRank(a.line) - lineRank(b.line) || a.label.localeCompare(b.label)),
     rows,
   };
 }
@@ -190,8 +254,25 @@ function addLine(map: Map<string, TaxLineTotal>, row: ClassifiedRow, cents: Cent
 }
 
 function csvEscape(v: string): string {
-  if (/[",\n\r]/.test(v)) return `"${v.replace(/"/g, '""')}"`;
-  return v;
+  let text = v;
+  if (/^[=+\-@]/.test(text) && !/^-?\d+(\.\d+)?$/.test(text)) text = `'${text}`;
+  if (/[",\n\r]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
+  return text;
+}
+
+function csvNumber(cents: Cents): string {
+  return formatCents(cents, { symbol: false, grouping: false });
+}
+
+function emptySummary(from: string | null, to: string | null, year: number | null): TaxSummary {
+  return {
+    from, to, year, count: 0,
+    businessIncomeCents: 0, deductibleExpenseCents: 0, netProfitCents: 0,
+    personalIncomeCents: 0, personalExpenseCents: 0,
+    excludedCents: 0, excludedInCents: 0, excludedOutCents: 0,
+    unspecifiedCount: 0, unspecifiedCents: 0, unspecifiedInCents: 0, unspecifiedOutCents: 0,
+    needsReviewCount: 0, unmappedCount: 0, rangeError: null, lines: [], rows: [],
+  };
 }
 
 /** Clean CSV a preparer or spreadsheet can open. Amounts are exact cent strings. */
@@ -213,13 +294,13 @@ export function toTaxCsv(summary: TaxSummary): string {
   ];
   const lines = [headers.join(",")];
   for (const row of summary.rows) {
-    const cents = amountCentsOf(row.transaction);
-    const signed = row.transaction.type === "income" ? cents : -cents;
+    const flow = flowOf(row.transaction);
+    const effect = flow.inn - flow.out;
     const cells = [
       row.transaction.date,
       row.transaction.description,
-      formatCents(cents, { symbol: false, grouping: false }),
-      formatCents(signed, { symbol: false, grouping: false }),
+      csvNumber(Math.abs(amountCentsOf(row.transaction))),
+      csvNumber(effect),
       row.transaction.type,
       row.categoryName,
       row.taxLineId,

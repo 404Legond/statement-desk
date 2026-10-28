@@ -13,7 +13,9 @@ import {
   getLastSavedAt,
   listCategories,
   listTransactions,
+  migrateLegacyTransactions,
 } from "./storage/db";
+import { createWriteQueue } from "./storage/writeQueue";
 import { TaxPanel } from "./tax/TaxPanel";
 import type { Category, Transaction } from "./types";
 
@@ -58,6 +60,7 @@ export default function App() {
       await ensureSeeded();
       // Owner policy: no fake data. Purge legacy sample rows left by older builds.
       await clearDemoTransactions({ touch: false });
+      await migrateLegacyTransactions();
       if (!cancelled) {
         await reload();
         setReady(true);
@@ -71,14 +74,7 @@ export default function App() {
   const [saveState, setSaveState] = useState<"idle" | "saving" | "error">("idle");
   const [pending, setPending] = useState(0);
   const lastJob = useRef<(() => Promise<unknown>) | null>(null);
-  const tails = useRef(new Map<string, Promise<unknown>>());
-
-  const enqueue = useCallback(<T,>(key: string, job: () => Promise<T>): Promise<T> => {
-    const prev = tails.current.get(key) ?? Promise.resolve();
-    const run = prev.then(job, job);
-    tails.current.set(key, run.then(() => undefined, () => undefined));
-    return run;
-  }, []);
+  const enqueue = useRef(createWriteQueue()).current;
 
   const pulseSaved = useCallback((iso: string) => {
     setSaveState("idle");
@@ -141,8 +137,12 @@ export default function App() {
 
   const handleDelete = useCallback(async (ids: string[]) => {
     applyLocal((rows) => rows.filter((r) => !ids.includes(r.id)));
-    const iso = await enqueue("delete", () => track(() => deleteTransactions(ids)));
-    if (iso) pulseSaved(iso);
+    let last = "";
+    for (const id of ids) {
+      const iso = await enqueue(id, () => track(() => deleteTransactions([id])));
+      if (iso) last = iso;
+    }
+    if (last) pulseSaved(last);
   }, [applyLocal, pulseSaved, track, enqueue]);
 
   const handleMove = useCallback(async (ids: string[]) => {
@@ -151,12 +151,12 @@ export default function App() {
       ...r, type: r.type === "income" ? "expenditure" as const : "income" as const, updatedAt: now,
     }));
     applyLocal((rows) => rows.map((r) => moved.find((m) => m.id === r.id) ?? r));
-    const iso = await enqueue("move", () => track(async () => {
-      let last = "";
-      for (const m of moved) last = await saveTransaction(m);
-      return last;
-    }));
-    if (iso) pulseSaved(iso);
+    let last = "";
+    for (const m of moved) {
+      const iso = await enqueue(m.id, () => track(() => saveTransaction(m)));
+      if (iso) last = iso;
+    }
+    if (last) pulseSaved(last);
   }, [transactions, applyLocal, pulseSaved, track, enqueue]);
 
   const goImport = () => setNav("import");

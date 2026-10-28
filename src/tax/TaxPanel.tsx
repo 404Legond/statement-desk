@@ -1,11 +1,14 @@
 import { useMemo, useState } from "react";
 import { downloadBlob } from "../export/download";
 import { textToPdf } from "../export/formats";
+import { buildYearWorkbook, yearWorkbookFilename } from "../export/yearWorkbook";
+import { calendarDate } from "../import/dates";
 import { amountCentsOf, formatCents } from "../money";
 import { saveTransaction } from "../storage/db";
 import type { Category, TaxTreatment, Transaction } from "../types";
 import s from "../styles/PanelPage.module.css";
-import { buildTaxSummary, taxSummaryLines, toTaxCsv, yearBounds } from "./summary";
+import { TAX_LINES } from "./lines";
+import { applyBusinessMark, buildTaxSummary, taxSummaryLines, toTaxCsv, yearBounds } from "./summary";
 import styles from "./TaxPanel.module.css";
 
 type Props = {
@@ -17,17 +20,17 @@ type Props = {
 function yearsOf(rows: Transaction[]): number[] {
   const set = new Set<number>();
   for (const row of rows) {
-    const y = Number(row.date.slice(0, 4));
+    const y = Number(calendarDate(row.date).slice(0, 4));
     if (y >= 1900 && y <= 2200) set.add(y);
   }
-  const now = new Date().getFullYear();
-  set.add(now);
   return [...set].sort((a, b) => b - a);
 }
 
 export function TaxPanel({ transactions, categories, onChanged }: Props) {
   const years = useMemo(() => yearsOf(transactions), [transactions]);
   const [year, setYear] = useState(() => yearsOf(transactions)[0] ?? new Date().getFullYear());
+  const [pendingBiz, setPendingBiz] = useState<Transaction | null>(null);
+  const [lineChoice, setLineChoice] = useState("");
   const [custom, setCustom] = useState(false);
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -45,6 +48,12 @@ export function TaxPanel({ transactions, categories, onChanged }: Props) {
   const unspecified = summary.rows.filter((r) => r.role === "unspecified").slice(0, 40);
 
   async function mark(tx: Transaction, treatment: TaxTreatment) {
+    if (treatment === "business") {
+      setPendingBiz(tx);
+      setLineChoice(tx.taxLine ?? "");
+      setMessage("Choose a tax line, then save. Business is not applied until you do.");
+      return;
+    }
     setBusy(true);
     setMessage(null);
     try {
@@ -52,6 +61,44 @@ export function TaxPanel({ transactions, categories, onChanged }: Props) {
       onChanged?.();
     } catch (err) {
       setMessage(err instanceof Error ? err.message : "Could not save that row.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function confirmBusiness() {
+    if (!pendingBiz) return;
+    const result = applyBusinessMark(pendingBiz, lineChoice);
+    if ("error" in result) {
+      setMessage(result.error);
+      return;
+    }
+    setBusy(true);
+    try {
+      await saveTransaction(result);
+      setPendingBiz(null);
+      setMessage("Marked business with the tax line you chose.");
+      onChanged?.();
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : "Could not save that row.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function downloadWorkbook() {
+    setBusy(true);
+    try {
+      const bytes = await buildYearWorkbook(transactions, categories, year);
+      const copy = new Uint8Array(bytes.byteLength);
+      copy.set(bytes);
+      downloadBlob(
+        new Blob([copy], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }),
+        yearWorkbookFilename(year),
+      );
+      setMessage(`${yearWorkbookFilename(year)} includes every month imported so far for ${year}. Saving it again replaces the previous file.`);
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : "Could not build the workbook.");
     } finally {
       setBusy(false);
     }
@@ -146,6 +193,9 @@ export function TaxPanel({ transactions, categories, onChanged }: Props) {
           <button type="button" className={styles.btn} onClick={printSummary} disabled={summary.count === 0}>
             Print summary
           </button>
+          <button type="button" className={styles.btn} onClick={() => void downloadWorkbook()} disabled={busy}>
+            {yearWorkbookFilename(year)}
+          </button>
         </div>
       </header>
 
@@ -190,9 +240,13 @@ export function TaxPanel({ transactions, categories, onChanged }: Props) {
             <Stat label="Deductible expenses" value={formatCents(summary.deductibleExpenseCents)} />
             <Stat label="Net" value={formatCents(summary.netProfitCents)} />
             <Stat label="Needs review" value={String(summary.needsReviewCount)} />
-            <Stat label="Unspecified" value={String(summary.unspecifiedCount)} />
+            <Stat label="Unspecified" value={`${summary.unspecifiedCount} · in ${formatCents(summary.unspecifiedInCents)} · out ${formatCents(summary.unspecifiedOutCents)}`} />
             <Stat label="Unmapped" value={String(summary.unmappedCount)} />
           </div>
+          <p className={styles.note}>
+            The Excel file always contains every month imported so far for {year}, on one Monthly sheet, one Annual sheet, and one Transactions sheet.
+          </p>
+          {summary.rangeError && <p className={styles.warn} role="alert">{summary.rangeError}</p>}
           {summary.unspecifiedCount > 0 && (
             <p className={styles.warn} role="status">
               {summary.unspecifiedCount} row{summary.unspecifiedCount === 1 ? "" : "s"} ({formatCents(summary.unspecifiedCents)}) have no personal or business mark. They are left out of the net figure until you classify them.
@@ -251,12 +305,27 @@ export function TaxPanel({ transactions, categories, onChanged }: Props) {
                     <span>{row.transaction.date} · {row.categoryName} · {formatCents(amountCentsOf(row.transaction))}</span>
                   </div>
                   <div className={styles.rowActions}>
-                    <button type="button" disabled={busy} onClick={() => void mark(row.transaction, "business")}>Business</button>
+                    <button type="button" disabled={busy} onClick={() => void mark(row.transaction, "business")}>Business…</button>
                     <button type="button" disabled={busy} onClick={() => void mark(row.transaction, "personal")}>Personal</button>
                   </div>
                 </li>
               ))}
             </ul>
+          )}
+          {pendingBiz && (
+            <div className={styles.queue}>
+              <p>Tax line for {pendingBiz.description || "this row"}</p>
+              <select aria-label="Tax line for business" value={lineChoice} onChange={(e) => setLineChoice(e.target.value)}>
+                <option value="">Choose a tax line</option>
+                {TAX_LINES.filter((line) => line.id !== "unmapped").map((line) => (
+                  <option key={line.id} value={line.id}>{line.form} {line.line} — {line.label}</option>
+                ))}
+              </select>
+              <div className={styles.rowActions}>
+                <button type="button" disabled={busy || !lineChoice} onClick={() => void confirmBusiness()}>Save business</button>
+                <button type="button" onClick={() => setPendingBiz(null)}>Cancel</button>
+              </div>
+            </div>
           )}
         </section>
         <section className={s.card}>

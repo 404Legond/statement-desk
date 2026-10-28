@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { applyRules } from "../categories/rules";
 import { loadCategories, loadRules } from "../categories/store";
-import { candidateCents } from "./candidates";
-import { centsToNumber, formatCents } from "../money";
+import { candidateCents, importFingerprint, markDuplicates as annotateDuplicates } from "./candidates";
+import { centsToNumber, formatCents, parseToCents } from "../money";
 import {
   listTransactions,
+  listDeletedImportKeys,
   getKeepOriginals,
   putStatement,
   deleteStatement,
@@ -16,9 +17,10 @@ import type { Transaction } from "../types";
 import { isValidDate, parseAmount } from "../spreadsheet/engine";
 import styles from "./ImportPanel.module.css";
 import { conventionLabel, parseBankCsv, type AmountMode } from "./csv";
+import type { DateOrder } from "./dates";
+import type { AccountKind } from "./reconcile";
 import {
   extractPdfText,
-  markDuplicates,
   parseStatementText,
   type TextCandidate,
 } from "./extractPdfText";
@@ -101,9 +103,23 @@ export function ImportPanel({ onCommitted }: Props = {}) {
   const [candidates, setCandidates] = useState<TextCandidate[]>([]);
   /** Ledger rows at extract time; edits re-check duplicates against them. */
   const existingRef = useRef<Awaited<ReturnType<typeof listTransactions>>>([]);
+  const tombstonesRef = useRef<string[]>([]);
+  const dateOrderRef = useRef<DateOrder | undefined>(undefined);
+  const [dateOrderLabel, setDateOrderLabel] = useState<DateOrder>("mdy");
+  const [warnings, setWarnings] = useState<string[]>([]);
+  const [accountKind, setAccountKind] = useState<AccountKind>("asset");
+  const [knownAccounts, setKnownAccounts] = useState<string[]>([]);
   /** Apply an edit to one row and re-run its duplicate check, so an edit can't hide (or create) a dup. */
+  const stampAccount = (rows: TextCandidate[]): TextCandidate[] => {
+    const account = accountName.trim();
+    return rows.map((row) => {
+      const next = { ...row, account: account || undefined };
+      next.importKey = importFingerprint(next);
+      return next;
+    });
+  };
   const editRow = (key: string, patch: (x: TextCandidate) => TextCandidate) =>
-    setCandidates((prev) => markDuplicates(prev.map((x) => (x.key === key ? patch(x) : x)), existingRef.current));
+    setCandidates((prev) => annotateDuplicates(stampAccount(prev.map((x) => (x.key === key ? patch(x) : x))), existingRef.current, tombstonesRef.current));
 
   useEffect(() => {
     void getKeepOriginals().then(setKeep).catch(() => {});
@@ -127,8 +143,8 @@ export function ImportPanel({ onCommitted }: Props = {}) {
     return { inc, exp };
   }, [candidates]);
   const balance = useMemo(
-    () => checkBalances({ openingCents, closingCents, rows: candidates }),
-    [openingCents, closingCents, candidates],
+    () => checkBalances({ openingCents, closingCents, rows: candidates, accountKind }),
+    [openingCents, closingCents, candidates, accountKind],
   );
   const blankKept = useMemo(
     () => candidates.filter((c) => c.keep && !c.description.trim()).length,
@@ -209,7 +225,6 @@ export function ImportPanel({ onCommitted }: Props = {}) {
         };
         await putStatement(record);
         setFile(next);
-        setAccountName(next.name.replace(/\.[^.]+$/, "").slice(0, 60));
         setStatementId(id);
         setProcessState("idle");
         setActiveStep(0);
@@ -266,14 +281,18 @@ export function ImportPanel({ onCommitted }: Props = {}) {
       setActiveStep(1);
       const existing = await listTransactions();
       existingRef.current = existing;
+      tombstonesRef.current = await listDeletedImportKeys();
+      setKnownAccounts([...new Set(existing.map((row) => row.account).filter((name): name is string => Boolean(name)))].sort());
       if (isCsvFile(file)) {
         const text = await file.text();
-        const parsed = parseBankCsv(text);
+        const parsed = parseBankCsv(text, { dateOrder: dateOrderRef.current });
         setAmountMode(parsed.amountMode);
         setOpeningCents(parsed.openingCents);
         setClosingCents(parsed.closingCents);
-        const marked = markDuplicates(parsed.candidates, existing);
+        const marked = annotateDuplicates(stampAccount(parsed.candidates), existing, tombstonesRef.current);
         setCandidates(marked);
+        setWarnings(parsed.warnings);
+        setAccountKind(parsed.accountKind);
         setExtractMeta(`${parsed.candidates.length} row${parsed.candidates.length === 1 ? "" : "s"} from CSV · ${conventionLabel(parsed.amountMode)}`);
         const problem = [...parsed.errors.map((e) => `Line ${e.line}: ${e.message}`), ...parsed.warnings].slice(0, 6).join(" ");
         if (!marked.length) {
@@ -303,11 +322,12 @@ export function ImportPanel({ onCommitted }: Props = {}) {
       setActiveStep(2);
       const extracted = await extractPdfText(data);
       setActiveStep(3);
-      const parsedText = parseStatementText(extracted.fullText);
+      const parsedText = parseStatementText(extracted.fullText, { dateOrder: dateOrderRef.current });
+      setWarnings(parsedText.warnings);
       setAmountMode({ kind: "magnitude" });
       setOpeningCents(parsedText.openingCents);
       setClosingCents(parsedText.closingCents);
-      const marked = markDuplicates(parsedText.candidates, existing);
+      const marked = annotateDuplicates(stampAccount(parsedText.candidates), existing, tombstonesRef.current);
       const dupCount = marked.filter((r) => r.duplicate).length;
       setCandidates(marked);
       setExtractMeta(
@@ -351,8 +371,9 @@ export function ImportPanel({ onCommitted }: Props = {}) {
           amount: centsToNumber(cents),
           amountCents: cents,
           type: c.type,
-          category: "",
+          category: c.transfer ? "transfers" : "",
           account: account || undefined,
+          importKey: c.importKey,
           needsReview: true,
           sourceStatementId: statementId ?? undefined,
           createdAt: now,
@@ -614,6 +635,21 @@ export function ImportPanel({ onCommitted }: Props = {}) {
               {amountMode && (
                 <span className={styles.muted}>{conventionLabel(amountMode)}</span>
               )}
+              {warnings.map((warning) => (
+                <span key={warning} className={styles.chipErr} role="status">{warning}</span>
+              ))}
+              <button
+                type="button"
+                className={styles.filterBtn}
+                onClick={() => {
+                  const next: DateOrder = dateOrderLabel === "dmy" ? "mdy" : "dmy";
+                  dateOrderRef.current = next;
+                  setDateOrderLabel(next);
+                  void process();
+                }}
+              >
+                Dates: {dateOrderLabel === "dmy" ? "day/month" : "month/day"} — switch
+              </button>
               {blankKept > 0 && (
                 <span className={`${styles.chip} ${styles.chipErr}`} role="alert">
                   {blankKept} kept row{blankKept === 1 ? "" : "s"} missing a description
@@ -635,9 +671,10 @@ export function ImportPanel({ onCommitted }: Props = {}) {
                   disabled={processState === "confirmed"}
                   onClick={() =>
                     setCandidates((prev) =>
-                      markDuplicates(
-                        prev.map((c) => ({ ...c, type: c.type === "income" ? "expenditure" : "income" })),
+                      annotateDuplicates(
+                        stampAccount(prev.map((c) => ({ ...c, type: c.type === "income" ? "expenditure" : "income" }))),
                         existingRef.current,
+                        tombstonesRef.current,
                       ),
                     )
                   }
@@ -740,9 +777,10 @@ export function ImportPanel({ onCommitted }: Props = {}) {
                     e.currentTarget.setAttribute("aria-invalid", parseAmount(e.currentTarget.value) === null ? "true" : "false");
                   }}
                   onBlur={(e) => {
-                    const v = parseAmount(e.currentTarget.value);
-                    if (v === null) { e.currentTarget.value = r.amount.toFixed(2); e.currentTarget.setAttribute("aria-invalid", "false"); return; }
-                    editRow(r.key, (x) => ({ ...x, amount: v }));
+                    const cents = parseToCents(e.currentTarget.value);
+                    if (cents === null) { e.currentTarget.value = formatCents(candidateCents(r), { symbol: false, grouping: false }); e.currentTarget.setAttribute("aria-invalid", "false"); return; }
+                    const abs = Math.abs(cents);
+                    editRow(r.key, (x) => ({ ...x, amount: centsToNumber(abs), amountCents: abs }));
                   }}
                 />
                 <span className={r.duplicate ? styles.flagDup : styles.flag}>
@@ -864,11 +902,15 @@ export function ImportPanel({ onCommitted }: Props = {}) {
           <span>Account name on imported rows</span>
           <input
             value={accountName}
+            list="sd-accounts"
             onChange={(e) => setAccountName(e.target.value)}
             aria-label="Account name"
-            placeholder="Checking"
+            placeholder="Type or pick an account"
             disabled={processState === "confirmed"}
           />
+          <datalist id="sd-accounts">
+            {knownAccounts.map((name) => <option key={name} value={name} />)}
+          </datalist>
         </label>
 
         <label className={styles.toggle}>

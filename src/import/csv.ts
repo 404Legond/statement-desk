@@ -1,32 +1,38 @@
-import { centsToNumber, parseMoneyToken, type Cents } from "../money";
-import type { TextCandidate } from "./candidates";
+import { centsToNumber, detectDecimalStyle, parseMoneyToken, type Cents, type DecimalStyle } from "../money";
+import { importFingerprint, type TextCandidate } from "./candidates";
 import { detectDateOrder, parseDateToken, type DateOrder } from "./dates";
-import { detectSignConvention, inferType, type SignConvention } from "./direction";
+import { detectSignConvention, inferType, isCardPayment, type SignConvention } from "./direction";
 
 export type CsvIssue = { line: number; message: string };
 
 export type AmountMode =
-  | { kind: "signed"; convention: SignConvention }
-  | { kind: "columns" }
-  | { kind: "type" }
+  | { kind: "signed"; convention: SignConvention; uncertain: boolean; liability: boolean }
+  | { kind: "columns"; liability: boolean }
+  | { kind: "type"; uncertain: boolean }
   | { kind: "magnitude" };
+
+export type DirectionLabel = "income" | "expenditure" | "transfer";
 
 export type CsvImportResult = {
   candidates: TextCandidate[];
   errors: CsvIssue[];
   warnings: string[];
-  /** How debit vs credit was decided. Null when nothing was parsed. */
   amountMode: AmountMode | null;
   dateOrder: DateOrder;
+  /** True when every numeric date is ambiguous (no day > 12) and month-first was assumed. */
+  dateOrderAmbiguous: boolean;
   openingCents: Cents | null;
   closingCents: Cents | null;
+  /** asset = bank balance; liability = card balance owed. */
+  accountKind: "asset" | "liability";
+  decimalStyle: DecimalStyle;
 };
 
 const DATE_HEADERS = new Set([
   "date", "transaction date", "posted date", "posting date", "post date", "trans date", "processed date",
 ]);
 const DESC_HEADERS = new Set([
-  "description", "memo", "payee", "name", "narrative", "transaction description", "merchant", "details",
+  "description", "memo", "payee", "name", "narrative", "transaction description", "merchant",
 ]);
 const AMOUNT_HEADERS = new Set(["amount", "amt", "transaction amount", "value"]);
 const DEBIT_HEADERS = new Set(["debit", "debits", "withdrawal", "withdrawals", "money out", "debit amount"]);
@@ -38,24 +44,43 @@ function normHeader(h: string): string {
   return h.trim().toLowerCase().replace(/[_./]+/g, " ").replace(/\s+/g, " ");
 }
 
-function detectDelimiter(headerLine: string): string {
-  const commas = (headerLine.match(/,/g) ?? []).length;
-  const semis = (headerLine.match(/;/g) ?? []).length;
-  const tabs = (headerLine.match(/\t/g) ?? []).length;
-  if (tabs > commas && tabs >= semis) return "\t";
-  if (semis > commas) return ";";
+function countDelim(line: string, delim: string): number {
+  let n = 0;
+  let quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') quoted = !quoted;
+    else if (!quoted && ch === delim) n += 1;
+  }
+  return n;
+}
+
+/** Score comma, semicolon, and tab across the first lines so a preamble comma cannot hide a semicolon file. */
+export function detectDelimiter(text: string): string {
+  const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(0, 25);
+  const score = (delim: string) => {
+    const counts = lines.map((line) => countDelim(line, delim)).filter((n) => n > 0);
+    if (counts.length < 2) return 0;
+    return counts.reduce((sum, n) => sum + n, 0) * counts.length;
+  };
+  const comma = score(",");
+  const semi = score(";");
+  const tab = score("\t");
+  if (semi > comma && semi >= tab) return ";";
+  if (tab > comma && tab >= semi) return "\t";
   return ",";
 }
 
-/** RFC-style splitter. Unclosed quotes return an error instead of a partial row. */
-export function parseDelimited(text: string, delimiter: string): { rows: string[][]; error?: string } {
+/** RFC-style splitter. An unclosed quote reports the line it started on. */
+export function parseDelimited(text: string, delimiter: string): { rows: string[][]; error?: string; line?: number } {
   const rows: string[][] = [];
   let row: string[] = [];
   let field = "";
   let inQuotes = false;
   let i = 0;
+  let line = 1;
+  let quoteLine = 1;
   const s = text.replace(/^\uFEFF/, "");
-  const fail = (message: string) => ({ rows, error: message });
 
   while (i < s.length) {
     const ch = s[i];
@@ -70,12 +95,14 @@ export function parseDelimited(text: string, delimiter: string): { rows: string[
         i += 1;
         continue;
       }
+      if (ch === "\n") line += 1;
       field += ch;
       i += 1;
       continue;
     }
     if (ch === '"') {
       inQuotes = true;
+      quoteLine = line;
       i += 1;
       continue;
     }
@@ -87,6 +114,7 @@ export function parseDelimited(text: string, delimiter: string): { rows: string[
     }
     if (ch === "\n" || ch === "\r") {
       if (ch === "\r" && s[i + 1] === "\n") i += 1;
+      line += 1;
       row.push(field);
       field = "";
       if (row.some((c) => c.trim() !== "")) rows.push(row);
@@ -97,7 +125,13 @@ export function parseDelimited(text: string, delimiter: string): { rows: string[
     field += ch;
     i += 1;
   }
-  if (inQuotes) return fail("A quoted field was never closed. Check for a missing \" and try again.");
+  if (inQuotes) {
+    return {
+      rows,
+      line: quoteLine,
+      error: `Line ${quoteLine}: a quoted field was never closed. Check for a missing ".`,
+    };
+  }
   row.push(field);
   if (row.some((c) => c.trim() !== "")) rows.push(row);
   return { rows };
@@ -115,10 +149,10 @@ type Cols = {
 };
 
 function findHeader(rows: string[][]): { index: number; cols: Cols } | null {
-  for (let i = 0; i < Math.min(rows.length, 30); i++) {
+  for (let i = 0; i < Math.min(rows.length, 40); i++) {
     const cells = rows[i].map(normHeader);
     const date = cells.findIndex((c) => DATE_HEADERS.has(c));
-    const description = cells.findIndex((c) => DESC_HEADERS.has(c) && c !== "details");
+    const description = cells.findIndex((c) => DESC_HEADERS.has(c));
     const details = cells.findIndex((c) => c === "details");
     const amount = cells.findIndex((c) => AMOUNT_HEADERS.has(c));
     const debit = cells.findIndex((c) => DEBIT_HEADERS.has(c));
@@ -160,44 +194,55 @@ function balanceKind(description: string): "opening" | "closing" | null {
   return null;
 }
 
-function typeFromLabel(raw: string): "income" | "expenditure" | null {
-  const s = raw.trim().toLowerCase();
+/**
+ * Only real direction words count. "DEBIT_CARD" and "ACH_DEBIT" name the instrument
+ * and must not override a sign or a Details column of CREDIT/DEBIT.
+ */
+export function directionalLabel(raw: string): DirectionLabel | null {
+  const s = raw.trim().toLowerCase().replace(/[_]+/g, " ").replace(/\s+/g, " ");
   if (!s) return null;
-  if (/^(credit|cr|deposit|deposits|income|in)$/.test(s)) return "income";
-  if (/^(debit|dr|withdrawal|withdrawals|expense|spend|out)$/.test(s)) return "expenditure";
-  if (s.includes("credit") && !s.includes("debit")) return "income";
-  if (s.includes("debit") || s.includes("withdrawal")) return "expenditure";
+  if (/^(payment|autopay|auto pay|automatic payment)$/.test(s)) return "transfer";
+  if (/\bcard\b/.test(s)) return null;
+  if (/^(credit|cr|deposit|deposits)$/.test(s)) return "income";
+  if (/^(debit|dr|withdrawal|withdrawals)$/.test(s)) return "expenditure";
+  if (s === "ach credit" || s === "misc credit") return "income";
+  if (s === "ach debit" || s === "misc debit") return "expenditure";
   return null;
 }
 
-export function parseBankCsv(text: string): CsvImportResult {
+export type ParseCsvOptions = { dateOrder?: DateOrder };
+
+export function parseBankCsv(text: string, options: ParseCsvOptions = {}): CsvImportResult {
   const warnings: string[] = [];
   const errors: CsvIssue[] = [];
-  const empty: CsvImportResult = {
+  const empty = (partial: Partial<CsvImportResult> = {}): CsvImportResult => ({
     candidates: [],
     errors,
     warnings,
     amountMode: null,
-    dateOrder: "mdy",
+    dateOrder: options.dateOrder ?? "mdy",
+    dateOrderAmbiguous: false,
     openingCents: null,
     closingCents: null,
-  };
+    accountKind: "asset",
+    decimalStyle: "dot",
+    ...partial,
+  });
 
   if (!text || !text.trim()) {
     errors.push({ line: 1, message: "That file is empty." });
-    return empty;
+    return empty();
   }
 
-  const firstLine = text.replace(/^\uFEFF/, "").split(/\r?\n/, 1)[0] ?? "";
-  const delimiter = detectDelimiter(firstLine);
+  const delimiter = detectDelimiter(text);
   const parsed = parseDelimited(text, delimiter);
   if (parsed.error) {
-    errors.push({ line: 1, message: parsed.error });
-    return empty;
+    errors.push({ line: parsed.line ?? 1, message: parsed.error });
+    return empty();
   }
   if (parsed.rows.length === 0) {
     errors.push({ line: 1, message: "No rows found. Export a transaction CSV from your bank and try again." });
-    return empty;
+    return empty();
   }
 
   const header = findHeader(parsed.rows);
@@ -207,29 +252,52 @@ export function parseBankCsv(text: string): CsvImportResult {
       message:
         "No Date column together with Amount or Debit/Credit. Statement Desk needs a header row such as Date, Description, Amount — or Date, Description, Debit, Credit.",
     });
-    return empty;
+    return empty();
   }
 
   const { cols } = header;
+  const samples: string[] = [];
+  for (const row of parsed.rows.slice(header.index + 1)) {
+    for (const index of [cols.amount, cols.debit, cols.credit, cols.balance]) {
+      if (index >= 0 && cell(row, index).trim()) samples.push(cell(row, index));
+    }
+  }
+  const decimalStyle = detectDecimalStyle(samples);
+  const money = (raw: string) => {
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    return parseMoneyToken(trimmed, decimalStyle);
+  };
+
   let openingCents: Cents | null = null;
   let closingCents: Cents | null = null;
+  const takeBalance = (raw: string, kind: "opening" | "closing") => {
+    const token = money(raw);
+    if (!token) return;
+    if (kind === "opening") openingCents = token.cents;
+    else closingCents = token.cents;
+  };
+
   for (const row of parsed.rows.slice(0, header.index)) {
     const joined = row.join(" ");
     const kind = balanceKind(joined);
     if (!kind) continue;
     for (const c of row) {
-      const token = parseMoneyToken(c);
-      if (!token || token.cents === 0) continue;
-      if (kind === "opening") openingCents = Math.abs(token.cents);
-      else closingCents = Math.abs(token.cents);
+      const token = money(c);
+      if (!token) continue;
+      if (kind === "opening") openingCents = token.cents;
+      else closingCents = token.cents;
     }
   }
 
   const dataRows = parsed.rows.slice(header.index + 1);
   const dateSamples = dataRows.map((r) => cell(r, cols.date)).filter(Boolean);
   const detected = detectDateOrder(dateSamples);
+  const dateOrder = options.dateOrder ?? detected.order;
   if (detected.conflict) {
-    warnings.push("Dates in this file mix month-first and day-first order. Ambiguous dates were read as month/day/year. Check the review dates.");
+    warnings.push("Dates in this file mix month-first and day-first order. Ambiguous dates were read as month/day/year. Switch date order if the review dates look wrong.");
+  } else if (detected.ambiguous && !options.dateOrder) {
+    warnings.push("Every date in this file could be month/day or day/month. They were read as month/day/year. Switch date order if that is wrong.");
   }
 
   type Draft = {
@@ -238,8 +306,10 @@ export function parseBankCsv(text: string): CsvImportResult {
     description: string;
     signedCents: Cents;
     suffix: "cr" | "dr" | null;
-    columnType: "income" | "expenditure" | null;
-    labelType: "income" | "expenditure" | null;
+    columnType: DirectionLabel | null;
+    detailsType: DirectionLabel | null;
+    labelType: DirectionLabel | null;
+    blankType: boolean;
   };
 
   const drafts: Draft[] = [];
@@ -247,21 +317,17 @@ export function parseBankCsv(text: string): CsvImportResult {
 
   dataRows.forEach((row, offset) => {
     const line = header.index + offset + 2;
-    const description = cell(row, cols.description).trim() || cell(row, cols.details).trim();
+    const description = cell(row, cols.description).trim();
     const dateRaw = cell(row, cols.date).trim();
     const kind = balanceKind(description);
     if (kind) {
-      const token = parseMoneyToken(cell(row, cols.amount >= 0 ? cols.amount : cols.balance));
-      const cents = token ? Math.abs(token.cents) : null;
-      if (cents !== null) {
-        if (kind === "opening") openingCents = cents;
-        else closingCents = cents;
-      }
+      const raw = cols.balance >= 0 ? cell(row, cols.balance) : cols.amount >= 0 ? cell(row, cols.amount) : "";
+      takeBalance(raw, kind);
       return;
     }
-    if (!dateRaw && !description) return;
+    if (!dateRaw && !description && row.every((c) => !c.trim())) return;
 
-    const date = dateRaw ? parseDateToken(dateRaw, detected.order) : null;
+    const date = dateRaw ? parseDateToken(dateRaw, dateOrder) : null;
     if (!date) {
       errors.push({
         line,
@@ -276,15 +342,25 @@ export function parseBankCsv(text: string): CsvImportResult {
       return;
     }
 
-    const debitTok = cols.debit >= 0 ? parseMoneyToken(cell(row, cols.debit)) : null;
-    const creditTok = cols.credit >= 0 ? parseMoneyToken(cell(row, cols.credit)) : null;
-    const amountTok = cols.amount >= 0 ? parseMoneyToken(cell(row, cols.amount)) : null;
-    const labelType = typeFromLabel(cell(row, cols.type)) ?? typeFromLabel(cell(row, cols.details));
+    const debitTok = cols.debit >= 0 ? money(cell(row, cols.debit)) : null;
+    const creditTok = cols.credit >= 0 ? money(cell(row, cols.credit)) : null;
+    const amountRaw = cols.amount >= 0 ? cell(row, cols.amount).trim() : "";
+    const amountTok = amountRaw ? money(amountRaw) : null;
+    const detailsType = directionalLabel(cell(row, cols.details));
+    const labelType = directionalLabel(cell(row, cols.type));
+    const blankType = cols.type >= 0 && !cell(row, cols.type).trim();
+
+    if (amountRaw && !amountTok && !(debitTok || creditTok)) {
+      errors.push({
+        line,
+        message: `Could not read the amount “${amountRaw}”. Use a number such as 12.50 or 12,50.`,
+      });
+      return;
+    }
 
     let signedCents: Cents | null = null;
     let suffix: "cr" | "dr" | null = null;
-    let columnType: "income" | "expenditure" | null = null;
-
+    let columnType: DirectionLabel | null = null;
     const debitCents = debitTok ? Math.abs(debitTok.cents) : 0;
     const creditCents = creditTok ? Math.abs(creditTok.cents) : 0;
     if (cols.debit >= 0 || cols.credit >= 0) {
@@ -293,10 +369,10 @@ export function parseBankCsv(text: string): CsvImportResult {
         return;
       }
       if (debitCents > 0) {
-        signedCents = debitCents;
+        signedCents = debitTok?.cents ?? debitCents;
         columnType = "expenditure";
       } else if (creditCents > 0) {
-        signedCents = creditCents;
+        signedCents = creditTok?.cents ?? creditCents;
         columnType = "income";
       } else if (amountTok && amountTok.cents !== 0) {
         signedCents = amountTok.cents;
@@ -316,7 +392,17 @@ export function parseBankCsv(text: string): CsvImportResult {
       return;
     }
 
-    drafts.push({ line, date, description: description.slice(0, 160), signedCents, suffix, columnType, labelType });
+    drafts.push({
+      line,
+      date,
+      description: description.slice(0, 160),
+      signedCents,
+      suffix,
+      columnType,
+      detailsType,
+      labelType,
+      blankType,
+    });
   });
 
   if (skippedZero > 0) {
@@ -324,25 +410,40 @@ export function parseBankCsv(text: string): CsvImportResult {
   }
 
   const useColumns = drafts.some((d) => d.columnType);
-  const useType = !useColumns && drafts.some((d) => d.labelType);
+  const useType = !useColumns && drafts.some((d) => d.labelType || d.detailsType);
   const anyNegative = drafts.some((d) => d.signedCents < 0);
-  let convention: SignConvention = "debit-negative";
+  const guess = detectSignConvention(drafts.map((d) => ({ description: d.description, signedCents: d.signedCents })));
   let amountMode: AmountMode | null = null;
   if (drafts.length) {
-    if (useColumns) amountMode = { kind: "columns" };
-    else if (useType) amountMode = { kind: "type" };
+    if (useColumns) amountMode = { kind: "columns", liability: false };
+    else if (useType) amountMode = { kind: "type", uncertain: false };
     else if (!anyNegative) amountMode = { kind: "magnitude" };
     else {
-      convention = detectSignConvention(drafts.map((d) => ({ description: d.description, signedCents: d.signedCents })));
-      amountMode = { kind: "signed", convention };
+      amountMode = { kind: "signed", convention: guess.convention, uncertain: guess.uncertain, liability: guess.liability };
+      if (guess.uncertain) {
+        warnings.push("Sign convention is uncertain. Negative amounts were treated as spend (checking). If this is a card, use Flip income / spend.");
+      }
     }
   }
 
   const candidates: TextCandidate[] = drafts.map((d, i) => {
-    let type: TextCandidate["type"];
-    if (d.columnType) type = d.columnType;
-    else if (useType && d.labelType) type = d.labelType;
-    else if (amountMode?.kind === "magnitude") {
+    let type: TextCandidate["type"] = "expenditure";
+    let transfer = isCardPayment(d.description) || d.labelType === "transfer" || d.detailsType === "transfer";
+    let issue: string | undefined;
+    const direction = d.detailsType && d.detailsType !== "transfer"
+      ? d.detailsType
+      : d.columnType && d.columnType !== "transfer"
+        ? d.columnType
+        : d.labelType && d.labelType !== "transfer"
+          ? d.labelType
+          : null;
+
+    if (d.columnType === "expenditure" || d.columnType === "income") type = d.columnType;
+    else if (direction === "income" || direction === "expenditure") type = direction;
+    else if (useType && d.blankType && d.signedCents > 0 && !d.suffix) {
+      issue = "Type is blank, so this row was not classified. Check it before keeping it.";
+      type = "expenditure";
+    } else if (amountMode?.kind === "magnitude") {
       type = inferType({ description: d.description, signedCents: d.signedCents, suffix: d.suffix, mode: "magnitude" });
     } else {
       type = inferType({
@@ -350,34 +451,49 @@ export function parseBankCsv(text: string): CsvImportResult {
         signedCents: d.signedCents,
         suffix: d.suffix,
         mode: "signed",
-        convention,
+        convention: guess.convention,
       });
     }
+    if (transfer) type = "expenditure";
+
     const cents = Math.abs(d.signedCents);
-    return {
+    const candidate: TextCandidate = {
       key: `csv-${d.line}-${i}`,
       date: d.date,
       description: d.description,
       amount: centsToNumber(cents),
       amountCents: cents,
       type,
-      confidence: d.description.length >= 3 ? "medium" : "low",
-      keep: true,
+      confidence: issue ? "low" : d.description.length >= 3 ? "medium" : "low",
+      keep: !issue,
+      transfer,
+      issue,
     };
+    candidate.importKey = importFingerprint(candidate);
+    return candidate;
   });
+
+  if (useType && candidates.some((c) => c.issue)) {
+    warnings.push("One or more rows have a blank Type and were left unchecked. They are not treated as income.");
+  }
 
   if (candidates.length === 0 && errors.length === 0) {
     errors.push({ line: 1, message: "The header was recognized, but no transaction rows had both a date and an amount." });
   }
+
+  const accountKind: "asset" | "liability" = amountMode?.kind === "signed" && amountMode.liability ? "liability" : "asset";
 
   return {
     candidates,
     errors,
     warnings,
     amountMode,
-    dateOrder: detected.order,
+    dateOrder,
+    dateOrderAmbiguous: detected.ambiguous,
     openingCents,
     closingCents,
+    accountKind,
+    decimalStyle,
   };
 }
 
@@ -387,11 +503,13 @@ export function conventionLabel(mode: AmountMode | null): string {
     case "columns":
       return "Debit and credit columns — debit is spend, credit is income";
     case "type":
-      return "Type column — Debit/DR is spend, Credit/CR is income";
+      return "Type column — only Debit/Credit words set direction. Card-payment types are transfers.";
     case "signed":
-      return mode.convention === "debit-negative"
-        ? "Signed amounts — negative is spend (checking / QuickBooks)"
-        : "Signed amounts — negative is income (typical credit-card file)";
+      return mode.uncertain
+        ? "Signed amounts — convention is uncertain; negative was treated as spend"
+        : mode.convention === "debit-negative"
+          ? "Signed amounts — negative is spend (checking / QuickBooks)"
+          : "Signed amounts — negative is a payment or credit (card file)";
     case "magnitude":
       return "Unsigned amounts — treated as spend unless the description is income (payroll, deposit, refund)";
     default: {

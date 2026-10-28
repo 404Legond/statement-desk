@@ -9,6 +9,7 @@ vi.mock("../storage/db", () => ({
   updateStatementRetained: vi.fn(async () => undefined),
   upsertTransactions: vi.fn(async () => "ok"),
   listTransactions: vi.fn(async () => []),
+  listDeletedImportKeys: vi.fn(async () => []),
   getKeepOriginals: vi.fn(async () => false),
 }));
 

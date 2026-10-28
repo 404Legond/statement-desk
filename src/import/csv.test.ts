@@ -46,14 +46,15 @@ describe("parseBankCsv", () => {
     const checking = parseBankCsv(
       ["Date,Description,Amount", "01/15/2025,ATM WITHDRAWAL,-40.00", "01/16/2025,PAYROLL DEPOSIT,2000.00"].join("\n"),
     );
-    expect(checking.amountMode).toEqual({ kind: "signed", convention: "debit-negative" });
+    expect(checking.amountMode).toMatchObject({ kind: "signed", convention: "debit-negative" });
     expect(checking.candidates.map((c) => c.type)).toEqual(["expenditure", "income"]);
 
     const card = parseBankCsv(
       ["Date,Description,Amount", "01/15/2025,GROCERY MART,45.67", "01/20/2025,PAYMENT THANK YOU,-45.67"].join("\n"),
     );
-    expect(card.amountMode).toEqual({ kind: "signed", convention: "credit-negative" });
-    expect(card.candidates.map((c) => c.type)).toEqual(["expenditure", "income"]);
+    expect(card.amountMode).toMatchObject({ kind: "signed", convention: "credit-negative", liability: true });
+    expect(card.candidates.map((c) => c.type)).toEqual(["expenditure", "expenditure"]);
+    expect(card.candidates[1]?.transfer).toBe(true);
   });
 
   it("reports a missing header and an unclosed quote instead of inventing rows", () => {

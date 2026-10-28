@@ -19,7 +19,7 @@ describe("numberToCents", () => {
   it("recovers 0.1 and 0.2 as 30 cents together", () => {
     expect(numberToCents(0.1)).toBe(10);
     expect(numberToCents(0.2)).toBe(20);
-    expect(sumCents([numberToCents(0.1), numberToCents(0.2)])).toBe(30);
+    expect(sumCents([numberToCents(0.1) ?? 0, numberToCents(0.2) ?? 0])).toBe(30);
     expect(numberToCents(1.005)).toBe(101);
   });
 

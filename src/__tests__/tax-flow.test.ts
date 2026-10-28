@@ -47,9 +47,11 @@ describe("import → categorize → tax summary → export", () => {
     const suggested = applyRules(rows, rules, cats);
     const byId = new Map(suggested.map((t) => [t.id, t]));
     rows = rows.map((t) => byId.get(t.id) ?? t);
-    rows = rows.map((t) =>
-      t.description.includes("PAYROLL") ? { ...t, category: "paycheck", needsReview: false, taxTreatment: "personal" as const } : t,
-    );
+    rows = rows.map((t) => {
+      if (t.description.includes("PAYROLL")) return { ...t, category: "paycheck", needsReview: false, taxTreatment: "personal" as const };
+      if (t.category === "subscriptions") return { ...t, taxTreatment: "business" as const, taxLine: "schc-18", deductible: true };
+      return t;
+    });
     expect(rows.filter((t) => t.category === "subscriptions")).toHaveLength(2);
     expect(rows.find((t) => t.description.startsWith("GROCERY"))?.category).toBe("");
 

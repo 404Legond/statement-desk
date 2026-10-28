@@ -5,17 +5,34 @@
 
 export type Cents = number;
 
+export type DecimalStyle = "dot" | "comma";
+
 export type MoneyToken = {
   /** Signed integer cents. Parentheses and a leading minus are negative. */
   cents: Cents;
   suffix: "cr" | "dr" | null;
 };
 
+export type CentsRead = { cents: Cents; unreadable: boolean };
+
+/** Which separator is the decimal mark in this file. Dot is the US default. */
+export function detectDecimalStyle(samples: readonly string[]): DecimalStyle {
+  let comma = 0;
+  let dot = 0;
+  for (const raw of samples) {
+    const s = raw.trim().replace(/[$£€]/g, "").replace(/\b(usd|eur|gbp|cad)\b/gi, "").trim();
+    if (!s) continue;
+    if (/\d\.\d{3},\d{1,2}$/.test(s) || /^-?\d+,\d{1,2}$/.test(s)) comma += 1;
+    if (/\d,\d{3}\.\d{1,2}$/.test(s) || /^-?\d+\.\d{1,2}$/.test(s)) dot += 1;
+  }
+  return comma > dot ? "comma" : "dot";
+}
+
 /**
  * Parse a money token from a string. Half-up rounding on the third decimal.
  * Returns null when the text is not a number. Does not use binary float math.
  */
-export function parseMoneyToken(input: string): MoneyToken | null {
+export function parseMoneyToken(input: string, style: DecimalStyle = "dot"): MoneyToken | null {
   let s = input.trim();
   if (!s || s === "-" || s === "—" || s === "–") return null;
 
@@ -25,7 +42,9 @@ export function parseMoneyToken(input: string): MoneyToken | null {
     s = s.slice(1, -1).trim();
   }
 
-  s = s.replace(/[$£€\s]/g, "").replace(/,/g, "");
+  s = s.replace(/\b(usd|eur|gbp|cad)\b/gi, "").replace(/[$£€\s]/g, "").trim();
+  if (style === "comma") s = s.replace(/\./g, "").replace(/,/g, ".");
+  else s = s.replace(/,/g, "");
   if (!s) return null;
 
   let suffix: "cr" | "dr" | null = null;
@@ -59,8 +78,8 @@ export function parseMoneyToken(input: string): MoneyToken | null {
   return { cents, suffix };
 }
 
-export function parseToCents(input: string): Cents | null {
-  const token = parseMoneyToken(input);
+export function parseToCents(input: string, style: DecimalStyle = "dot"): Cents | null {
+  const token = parseMoneyToken(input, style);
   return token ? token.cents : null;
 }
 
@@ -68,12 +87,42 @@ export function parseToCents(input: string): Cents | null {
  * Recover cents from a legacy dollar number. `toFixed` yields the decimal the
  * float is closest to; the string parser then rounds half-up to the cent.
  */
-export function numberToCents(n: number): Cents {
-  if (!Number.isFinite(n)) return 0;
+/** Null when the number is not a finite cent amount (for example 1e21). */
+export function numberToCents(n: number): Cents | null {
+  if (typeof n !== "number" || !Number.isFinite(n)) return null;
+  if (Math.abs(n) > 9e13) return null;
   const negative = n < 0;
   const token = parseMoneyToken(Math.abs(n).toFixed(8));
-  const cents = token?.cents ?? 0;
-  return negative ? -cents : cents;
+  if (!token || !Number.isSafeInteger(token.cents)) return null;
+  return negative ? -token.cents : token.cents;
+}
+
+/**
+ * Read cents from a stored row. String amounts are parsed. Unreadable values
+ * come back as 0 with `unreadable` so callers can flag the row instead of
+ * silently treating them as zero.
+ */
+export function readCents(t: { amount?: unknown; amountCents?: unknown }): CentsRead {
+  if (typeof t.amountCents === "number") {
+    if (!Number.isInteger(t.amountCents) || !Number.isSafeInteger(t.amountCents)) {
+      return { cents: 0, unreadable: true };
+    }
+    return { cents: t.amountCents, unreadable: false };
+  }
+  if (typeof t.amountCents === "string" && t.amountCents.trim()) {
+    const parsed = parseToCents(t.amountCents);
+    return parsed === null ? { cents: 0, unreadable: true } : { cents: parsed, unreadable: false };
+  }
+  if (typeof t.amount === "string" && t.amount.trim()) {
+    const parsed = parseToCents(t.amount);
+    return parsed === null ? { cents: 0, unreadable: true } : { cents: parsed, unreadable: false };
+  }
+  if (typeof t.amount === "number") {
+    const parsed = numberToCents(t.amount);
+    return parsed === null ? { cents: 0, unreadable: true } : { cents: parsed, unreadable: false };
+  }
+  if (t.amount == null && t.amountCents == null) return { cents: 0, unreadable: false };
+  return { cents: 0, unreadable: true };
 }
 
 /** Dollar view for callers that still hold a number. Math stays in cents. */
@@ -94,11 +143,9 @@ export function formatCents(cents: Cents, opts: { symbol?: boolean; grouping?: b
   return negative ? `-$${body}` : `$${body}`;
 }
 
-export function amountCentsOf(t: { amount: number; amountCents?: number }): Cents {
-  if (typeof t.amountCents === "number" && Number.isInteger(t.amountCents)) {
-    return Math.abs(t.amountCents);
-  }
-  return Math.abs(numberToCents(t.amount));
+/** Signed cents. A legacy negative value is preserved, not turned into a positive. */
+export function amountCentsOf(t: { amount?: unknown; amountCents?: unknown }): Cents {
+  return readCents(t).cents;
 }
 
 export function sumCents(values: readonly Cents[]): Cents {

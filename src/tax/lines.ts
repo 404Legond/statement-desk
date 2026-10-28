@@ -50,70 +50,19 @@ export function taxLineById(id: string | undefined): TaxLine {
 }
 
 /** Known built-in categories keep a default line even if an older database row omitted it. */
-const DEFAULT_LINE_BY_CATEGORY: Record<string, string> = {
-  paycheck: "w2-wages",
-  deposit: "schc-1",
-  refund: "schc-6",
-  food: "schc-24b",
-  groceries: "personal",
-  rent: "schc-20b",
-  utilities: "schc-25",
-  subscriptions: "schc-18",
-  transportation: "schc-9",
-  shopping: "schc-22",
-  entertainment: "nondeductible",
-  fees: "schc-27a",
-  transfers: "transfer",
-};
-
-const DEFAULT_TREATMENT: Record<string, "business" | "personal"> = {
-  paycheck: "personal",
-  deposit: "business",
-  refund: "business",
-  food: "personal",
-  groceries: "personal",
-  rent: "personal",
-  utilities: "personal",
-  subscriptions: "business",
-  transportation: "business",
-  shopping: "personal",
-  entertainment: "personal",
-  fees: "business",
-  transfers: "personal",
-};
-
-const DEFAULT_DEDUCTIBLE: Record<string, boolean> = {
-  paycheck: false,
-  deposit: false,
-  refund: false,
-  food: false,
-  groceries: false,
-  rent: false,
-  utilities: false,
-  subscriptions: true,
-  transportation: true,
-  shopping: false,
-  entertainment: false,
-  fees: true,
-  transfers: false,
-};
-
 export function categoryTaxLineId(cat: Category | undefined): string {
   if (!cat) return "unmapped";
   if (cat.taxLine && BY_ID.has(cat.taxLine)) return cat.taxLine;
-  return DEFAULT_LINE_BY_CATEGORY[cat.id] ?? "unmapped";
+  return "unmapped";
 }
 
+/** Only an explicit category setting. Built-in categories are not business by default. */
 export function categoryDefaultTreatment(cat: Category | undefined): "business" | "personal" | undefined {
-  if (!cat) return undefined;
-  if (cat.defaultTreatment) return cat.defaultTreatment;
-  return DEFAULT_TREATMENT[cat.id];
+  return cat?.defaultTreatment;
 }
 
 export function categoryDeductibleDefault(cat: Category | undefined): boolean {
-  if (!cat) return false;
-  if (typeof cat.deductible === "boolean") return cat.deductible;
-  return DEFAULT_DEDUCTIBLE[cat.id] ?? false;
+  return cat?.deductible === true;
 }
 
 export function taxLinesForKind(kind: TransactionType | "either"): TaxLine[] {

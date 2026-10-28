@@ -4,7 +4,7 @@ import type { Category, Transaction } from "../types";
 import { downloadBlob } from "./download";
 import { buildExport, type ExportFormat } from "./formats";
 import { filterByRange, filterByScope, summarizeScope, type DateRange, type ExportScope } from "./scope";
-import { formatMoney } from "../spreadsheet/format";
+import { formatCents } from "../money";
 import styles from "./ExportPanel.module.css";
 
 const MENU: {
@@ -256,9 +256,9 @@ export function ExportPanel() {
               <dt>Dates</dt>
               <dd className={styles.mono}>{summary.first ? `${summary.first} → ${summary.last}` : "—"}</dd>
               <dt>Income</dt>
-              <dd className={styles.mono}>{formatMoney(summary.incomeCents / 100)}</dd>
+              <dd className={styles.mono}>{formatCents(summary.incomeCents)}</dd>
               <dt>Spend</dt>
-              <dd className={styles.mono}>{formatMoney(summary.spendCents / 100)}</dd>
+              <dd className={styles.mono}>{formatCents(summary.spendCents)}</dd>
               <dt>Needs review</dt>
               <dd className={styles.mono}>{summary.needsReview}</dd>
             </dl>

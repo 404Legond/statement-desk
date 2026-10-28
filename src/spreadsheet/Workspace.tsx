@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Category, Transaction, TransactionType } from "../types";
-import { amountCentsOf, formatCents, numberToCents } from "../money";
+import { amountCentsOf, formatCents } from "../money";
 import { SpreadsheetColumn, type SortKey } from "./SpreadsheetColumn";
 import { totals } from "./engine";
 import styles from "./Workspace.module.css";
@@ -52,10 +52,13 @@ export function Workspace({ transactions, onAdd, onUpdate, onDelete, onMove, onI
     const nameOf = (id: string) => categories.find((c) => c.id === id)?.name ?? id;
     return transactions.filter((t) => {
       const label = nameOf(t.category);
-      const money = formatCents(amountCentsOf(t), { symbol: false });
-      const hit = !q || [t.description, t.merchant ?? "", t.category, label, t.account ?? "", money].some((v) => v.toLowerCase().includes(q));
+      const plain = formatCents(amountCentsOf(t), { symbol: false, grouping: false });
+      const grouped = formatCents(amountCentsOf(t), { symbol: false, grouping: true });
+      const qFlat = q.replace(/[$,]/g, "");
+      const hit = !q || [t.description, t.merchant ?? "", t.category, label, t.account ?? "", plain, grouped].some((v) => v.toLowerCase().includes(q))
+        || plain.replace(/[$,]/g, "").includes(qFlat);
       return hit
-        && (!category || t.category === category)
+        && (!category || t.category === category || t.category.toLowerCase() === nameOf(category).toLowerCase() || nameOf(t.category).toLowerCase() === nameOf(category).toLowerCase())
         && (!account || t.account === account)
         && (!reviewOnly || t.needsReview)
         && (!dateFrom || t.date >= dateFrom)
@@ -67,8 +70,7 @@ export function Workspace({ transactions, onAdd, onUpdate, onDelete, onMove, onI
   const spend = visible.filter((t) => t.type === "expenditure");
   const filtered = visible.length !== transactions.length;
   const shown = filtered ? visible : transactions;
-  const { income: allIncome, expenditure: allSpend } = totals(shown);
-  const net = allIncome - allSpend;
+  const shownTotals = totals(shown);
   const reviewCount = transactions.filter((t) => t.needsReview).length;
 
   return (
@@ -154,9 +156,9 @@ export function Workspace({ transactions, onAdd, onUpdate, onDelete, onMove, onI
       </div>
 
       <footer className={styles.summary} aria-live="polite">
-        <Stat label={filtered ? "Filtered income" : "Total income"} value={formatCents(numberToCents(allIncome))} tone="income" />
-        <Stat label={filtered ? "Filtered expenditures" : "Total expenditures"} value={formatCents(numberToCents(allSpend))} tone="expense" />
-        <Stat label={filtered ? "Filtered net" : "Net cash flow"} value={(net >= 0 ? "+" : "−") + formatCents(numberToCents(Math.abs(net)))} tone={net >= 0 ? "income" : "expense"} />
+        <Stat label={filtered ? "Filtered income" : "Total income"} value={formatCents(shownTotals.incomeCents)} tone="income" />
+        <Stat label={filtered ? "Filtered expenditures" : "Total expenditures"} value={formatCents(shownTotals.expenditureCents)} tone="expense" />
+        <Stat label={filtered ? "Filtered net" : "Net cash flow"} value={(shownTotals.netCents >= 0 ? "+" : "−") + formatCents(Math.abs(shownTotals.netCents))} tone={shownTotals.netCents >= 0 ? "income" : "expense"} />
         <div className={styles.summarySpacer} />
         <Stat label="Needs review" value={`${reviewCount} ${reviewCount === 1 ? "row" : "rows"}`} tone={reviewCount ? "warn" : undefined} />
         <Stat label="Transactions" value={String(transactions.length)} />

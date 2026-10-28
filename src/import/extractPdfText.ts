@@ -1,7 +1,7 @@
 import * as pdfjs from "pdfjs-dist";
 import { centsToNumber, parseMoneyToken, type Cents } from "../money";
-import type { TextCandidate } from "./candidates";
-import { detectDateOrder, findDateToken, parseDateToken } from "./dates";
+import { importFingerprint, type TextCandidate } from "./candidates";
+import { detectDateOrder, findDateToken, inferStatementPeriod, parseDateToken, type DateOrder } from "./dates";
 import { inferType } from "./direction";
 
 /** Local-only PDF text extract via pdf.js. Nothing leaves the browser. */
@@ -83,14 +83,18 @@ export type PdfStatementParse = {
   openingCents: Cents | null;
   closingCents: Cents | null;
   warnings: string[];
+  dateOrder: DateOrder;
+  dateOrderAmbiguous: boolean;
 };
+
+export type ParseTextOptions = { dateOrder?: DateOrder };
 
 /**
  * Line heuristics only. A row is emitted when the same line has a real calendar
  * date and a money amount. Balance / total lines are not transactions.
  * When a line has two amounts, the first is the transaction and the last is the running balance.
  */
-export function parseStatementText(fullText: string): PdfStatementParse {
+export function parseStatementText(fullText: string, options: ParseTextOptions = {}): PdfStatementParse {
   const lines = fullText.split(/\r?\n/);
   const dateSamples: string[] = [];
   for (const line of lines) {
@@ -100,15 +104,25 @@ export function parseStatementText(fullText: string): PdfStatementParse {
     if (found) dateSamples.push(found.raw);
   }
   const detected = detectDateOrder(dateSamples);
+  const dateOrder = options.dateOrder ?? detected.order;
+  const period = inferStatementPeriod(fullText);
   const warnings: string[] = [];
   if (detected.conflict) {
-    warnings.push("This statement mixes month-first and day-first dates. Ambiguous dates were read as month/day/year.");
+    warnings.push("This statement mixes month-first and day-first dates. Ambiguous dates were read as month/day/year. Switch date order if the review dates look wrong.");
+  } else if (detected.ambiguous && !options.dateOrder) {
+    warnings.push("Every date in this statement could be month/day or day/month. They were read as month/day/year. Switch date order if that is wrong.");
+  }
+  const dateCtx = { order: dateOrder, year: period.year, periodStart: period.start, periodEnd: period.end };
+  if (dateSamples.some((raw) => /^\d{1,2}[/.-]\d{1,2}$/.test(raw)) && !period.year) {
+    warnings.push("Some lines have a month and day but no year, and no statement period was found, so those lines were skipped.");
   }
 
   const candidates: TextCandidate[] = [];
   let openingCents: Cents | null = null;
   let closingCents: Cents | null = null;
+  let previousBalance: Cents | null = null;
   let n = 0;
+  const skippedNotes: string[] = [];
 
   for (const line of lines) {
     const trimmed = line.trim();
@@ -116,36 +130,58 @@ export function parseStatementText(fullText: string): PdfStatementParse {
     const amounts = findAmounts(trimmed);
     const kind = balanceKind(trimmed);
     if (kind === "opening" || kind === "closing") {
-      const cents = amounts[0] ? Math.abs(amounts[0].cents) : null;
-      if (cents) {
-        if (kind === "opening") openingCents = cents;
-        else closingCents = cents;
+      const cents = amounts[0] ? amounts[0].cents : null;
+      if (cents !== null) {
+        if (kind === "opening") {
+          openingCents = cents;
+          previousBalance = cents;
+        } else closingCents = cents;
       }
       continue;
     }
     if (kind === "skip") continue;
 
     const foundDate = findDateToken(trimmed);
-    if (!foundDate || amounts.length === 0) continue;
-    const date = parseDateToken(foundDate.raw, detected.order);
+    if (!foundDate && amounts.length === 0) continue;
+    if (amounts.length === 0) continue;
+    const date = foundDate ? parseDateToken(foundDate.raw, dateOrder, dateCtx) : null;
     const primary = amounts[0];
-    if (!date || !primary || primary.cents === 0) continue;
+    if (!date || !primary || primary.cents === 0) {
+      if (primary && primary.cents !== 0) {
+        const why = !foundDate
+          ? "no date"
+          : /^\d{1,2}[/.-]\d{1,2}$/.test(foundDate?.raw ?? "") && !dateCtx.year
+            ? "month/day without a year"
+            : `unreadable date “${foundDate?.raw ?? ""}”`;
+        skippedNotes.push(`Skipped a line (${why}): ${trimmed.slice(0, 80)}`);
+      }
+      continue;
+    }
 
     let desc = trimmed;
-    desc = desc.replace(foundDate.raw, " ");
+    if (foundDate) desc = desc.replace(foundDate.raw, " ");
     for (const amount of amounts) desc = desc.replace(amount.raw, " ");
     desc = desc.replace(/\s+/g, " ").trim();
     if (desc.length < 2) desc = trimmed;
 
-    n += 1;
-    const cents = Math.abs(primary.cents);
-    const type = inferType({
+    const balance = amounts.length >= 2 ? amounts[amounts.length - 1] : null;
+    let type = inferType({
       description: desc,
       signedCents: primary.cents,
       suffix: primary.suffix,
       mode: "magnitude",
     });
-    candidates.push({
+    if (balance && previousBalance !== null) {
+      const delta = balance.cents - previousBalance;
+      if (delta !== 0 && Math.abs(Math.abs(delta) - Math.abs(primary.cents)) <= 1) {
+        type = delta > 0 ? "income" : "expenditure";
+      }
+    }
+    if (balance) previousBalance = balance.cents;
+
+    n += 1;
+    const cents = Math.abs(primary.cents);
+    const candidate: TextCandidate = {
       key: `pdf-${n}`,
       date,
       description: desc.slice(0, 160),
@@ -154,10 +190,22 @@ export function parseStatementText(fullText: string): PdfStatementParse {
       type,
       confidence: desc.length >= 3 ? "medium" : "low",
       keep: true,
-    });
+    };
+    candidate.importKey = importFingerprint(candidate);
+    candidates.push(candidate);
   }
 
-  return { candidates, openingCents, closingCents, warnings };
+  warnings.push(...skippedNotes.slice(0, 3));
+  if (skippedNotes.length > 3) warnings.push(`…and ${skippedNotes.length - 3} more skipped lines.`);
+
+  return {
+    candidates,
+    openingCents,
+    closingCents,
+    warnings,
+    dateOrder,
+    dateOrderAmbiguous: detected.ambiguous,
+  };
 }
 
 /** Candidates only — same rows `parseStatementText` would keep. */
