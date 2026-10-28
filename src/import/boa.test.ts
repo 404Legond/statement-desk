@@ -205,6 +205,78 @@ describe("Bank of America statement text", () => {
     expect(balance.deltaCents).toBe(0);
   });
 
+  it("reads a Bank of America BUSINESS checking statement and reconciles", () => {
+    const text = [
+      "Bank of America",
+      "1.888.BUSINESS (1.888.287.4637)",
+      "P.O. Box 25118",
+      "Tampa, FL 33622-5118",
+      "January 1, 2025 through January 31, 2025",
+      "Account summary",
+      "Beginning balance on January 1, 2025 $9.53",
+      "Deposits and other credits 3,763.00",
+      "Withdrawals and other debits -3,458.68",
+      "Service fees -16.00",
+      "Ending balance on January 31, 2025 $297.85",
+      "",
+      "Deposits and other credits",
+      "Date Description Amount",
+      "01/06/25 MOBILE DEPOSIT 467.00",
+      "01/15/25 PAYROLL ACME CORP DES:DIR DEP 3,296.00",
+      "Total deposits and other credits $3,763.00",
+      "",
+      "--- page 2 ---",
+      "Withdrawals and other debits - continued",
+      "Date Description Amount",
+      "01/08/25 CHECKCARD 0107 STARBUCKS STORE 12345 SEATTLE WA 12.03",
+      "01/20/25 ACH DEBIT RENT 3,446.65",
+      "Total withdrawals and other debits -$3,458.68",
+      "",
+      "Service fees - continued",
+      "01/31/25 MONTHLY SERVICE FEE 16.00",
+      "Total service fees -$16.00",
+    ].join("\n");
+    const parsed = parseStatementText(text, { dateOrder: "dmy" });
+    expect(parsed.dateOrder).toBe("mdy");
+    expect(parsed.warnings.some((warning) => /day-first|mixes month/i.test(warning))).toBe(false);
+    expect(parsed.warnings.some((warning) => /is off by/i.test(warning))).toBe(false);
+    expect(parsed.openingCents).toBe(953);
+    expect(parsed.closingCents).toBe(29785);
+    expect(parsed.candidates.map((row) => [row.date, row.type, row.amountCents])).toEqual([
+      ["2025-01-06", "income", 46700],
+      ["2025-01-15", "income", 329600],
+      ["2025-01-08", "expenditure", 1203],
+      ["2025-01-20", "expenditure", 344665],
+      ["2025-01-31", "expenditure", 1600],
+    ]);
+    expect(parsed.candidates.some((row) => /888|BUSINESS|Tampa|33622/i.test(row.description))).toBe(false);
+    const balance = checkBalances({
+      openingCents: parsed.openingCents,
+      closingCents: parsed.closingCents,
+      rows: parsed.candidates,
+      accountKind: "asset",
+    });
+    expect(balance.status).toBe("ok");
+    expect(balance.deltaCents).toBe(0);
+  });
+
+  it("names the Bank of America section whose rows do not match the summary", () => {
+    const text = [
+      "Bank of America",
+      "Beginning balance on January 1, 2025 $9.53",
+      "Deposits and other credits 3,763.00",
+      "Withdrawals and other debits -3,458.68",
+      "Ending balance on January 31, 2025 $297.85",
+      "Deposits and other credits",
+      "01/06/25 MOBILE DEPOSIT 467.00",
+      "Withdrawals and other debits",
+      "01/08/25 CHECKCARD STARBUCKS 12.03",
+    ].join("\n");
+    const parsed = parseStatementText(text);
+    expect(parsed.warnings.some((warning) => /Deposits is off by/i.test(warning))).toBe(true);
+    expect(parsed.warnings.some((warning) => /Withdrawals is off by/i.test(warning))).toBe(true);
+  });
+
   it("does not keep a bare amount as the description", () => {
     const rows = candidatesFromText("01/15/2026 -12.03\n01/16/2026 -11.10");
     expect(rows.map((row) => row.description)).toEqual(["", ""]);

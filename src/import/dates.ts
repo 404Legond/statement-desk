@@ -124,17 +124,34 @@ export function parseDateToken(raw: string, order: DateOrder = "mdy", ctx: DateC
   return null;
 }
 
+/** `16.00` and `8.68` are money, not dates. A dotted calendar date has two dots (`31.01.2025`). */
+function isDecimalAmountToken(raw: string): boolean {
+  return /^\d{1,3}(?:,\d{3})*\.\d{2}$/.test(raw.trim());
+}
+
+function isDottedPhoneFragment(line: string, index: number, raw: string): boolean {
+  if (!raw.includes(".")) return false;
+  let start = index;
+  let end = index + raw.length;
+  while (start > 0 && /[\d.]/.test(line[start - 1] ?? "")) start -= 1;
+  while (end < line.length && /[\d.]/.test(line[end] ?? "")) end += 1;
+  const run = line.slice(start, end);
+  return (run.match(/\./g) ?? []).length >= 3 || /1\.888/.test(run);
+}
+
 export function detectDateOrder(samples: readonly string[]): { order: DateOrder; conflict: boolean; ambiguous: boolean } {
   let mdy = 0;
   let dmy = 0;
   let numeric = 0;
   for (const raw of samples) {
+    if (isDecimalAmountToken(raw)) continue;
     const m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})$/.exec(raw.trim())
       ?? /^(\d{1,2})[/.-](\d{1,2})$/.exec(raw.trim());
     if (!m) continue;
     numeric += 1;
     const a = Number(m[1]);
     const b = Number(m[2]);
+    if (a > 31 || b > 31) continue;
     if (a > 12 && b <= 12) dmy += 1;
     else if (b > 12 && a <= 12) mdy += 1;
   }
@@ -160,7 +177,12 @@ const DATE_TOKEN_RE =
   /\b(\d{4}-\d{2}-\d{2}|\d{4}[/.-]\d{1,2}[/.-]\d{1,2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{1,2}[/.-]\d{1,2}(?![/.-]\d)|\d{1,2}[-\s][A-Za-z]{3,9}[a-z]*[-\s,]+\d{2,4}|[A-Za-z]{3,9}[a-z]*\s+\d{1,2},?\s+\d{4})\b/;
 
 export function findDateToken(line: string): { raw: string; index: number } | null {
-  const m = DATE_TOKEN_RE.exec(line);
-  if (!m || m.index === undefined) return null;
-  return { raw: m[1], index: m.index };
+  const re = new RegExp(DATE_TOKEN_RE.source, "g");
+  for (const m of line.matchAll(re)) {
+    const raw = m[1] ?? "";
+    const index = m.index ?? 0;
+    if (!raw || isDecimalAmountToken(raw) || isDottedPhoneFragment(line, index, raw)) continue;
+    return { raw, index };
+  }
+  return null;
 }

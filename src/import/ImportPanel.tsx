@@ -341,8 +341,8 @@ export function ImportPanel({ onCommitted }: Props = {}) {
         setProcessState("idle");
         setStatusMsg(
           dupCount
-            ? `Preview ${marked.length} row${marked.length === 1 ? "" : "s"} — ${dupCount} possible duplicate${dupCount === 1 ? "" : "s"} left unchecked (same date, amount, type, description as the ledger). Confirm only what you keep.`
-            : `Preview ${marked.length} possible row${marked.length === 1 ? "" : "s"} from local text. Uncheck anything wrong, then Confirm to ledger — nothing was invented beyond date+amount lines.`,
+            ? `Preview ${marked.length} row${marked.length === 1 ? "" : "s"} — ${dupCount} possible duplicate${dupCount === 1 ? "" : "s"} left unchecked.`
+            : `Preview ${marked.length} row${marked.length === 1 ? "" : "s"}. Confirm what should go on the ledger.`,
         );
       } else {
         setProcessState("ocr-pending");

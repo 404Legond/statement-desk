@@ -1,5 +1,5 @@
 import * as pdfjs from "pdfjs-dist";
-import { centsToNumber, isNumericAmountText, parseMoneyToken, type Cents } from "../money";
+import { centsToNumber, formatCents, isNumericAmountText, parseMoneyToken, type Cents } from "../money";
 import { importFingerprint, type TextCandidate } from "./candidates";
 import type { AmountMode } from "./csv";
 import { detectDateOrder, findDateToken, inferStatementPeriod, parseDateToken, type DateContext, type DateOrder } from "./dates";
@@ -108,26 +108,74 @@ export type PdfStatementParse = {
 
 export type ParseTextOptions = { dateOrder?: DateOrder };
 
-type BoaSection = "summary" | "deposits" | "withdrawals" | "checks" | "fees" | "daily";
+type BoaSection = "summary" | "deposits" | "withdrawals" | "atm" | "other" | "checks" | "fees" | "daily";
+
+const BOA_TXN_SECTIONS = new Set<BoaSection>(["deposits", "withdrawals", "atm", "other", "checks", "fees"]);
 
 const BOA_DATE_START = /^(\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)\b/;
 
-/** Bank of America checking e-statements use these section titles. */
+const BOA_SECTION_LABEL: Record<Exclude<BoaSection, "summary" | "daily">, string> = {
+  deposits: "Deposits",
+  withdrawals: "Withdrawals",
+  atm: "ATM and debit card subtractions",
+  other: "Other subtractions",
+  checks: "Checks",
+  fees: "Service fees",
+};
+
+/** Drop a trailing "- continued" so page-2 headers match the first page. */
+function boaHeading(line: string): string {
+  return line.replace(/\s+/g, " ").replace(/\s*[-–—]?\s*continued\s*$/i, "").trim();
+}
+
+/**
+ * Personal statements say "additions" / "subtractions".
+ * Business statements say "credits" / "debits". Either form, with or without "- continued".
+ */
 export function isBoaCheckingStatement(text: string): boolean {
-  return /deposits and other additions/i.test(text) && /withdrawals and other subtractions/i.test(text);
+  const hasDeposits = /deposits and other (credits|additions)/i.test(text);
+  const hasWithdrawals = /withdrawals and other (debits|subtractions)/i.test(text);
+  return hasDeposits && hasWithdrawals;
 }
 
 function boaSection(line: string): BoaSection | null {
-  const s = line.replace(/\s+/g, " ").trim();
+  if (findAmounts(line).length > 0) return null;
+  const s = boaHeading(line);
   if (/^account summary$/i.test(s)) return "summary";
-  if (/^deposits and other additions$/i.test(s)) return "deposits";
-  if (/^withdrawals and other subtractions$/i.test(s)) return "withdrawals";
-  if (/^atm and debit card subtractions$/i.test(s)) return "withdrawals";
-  if (/^other subtractions$/i.test(s)) return "withdrawals";
+  if (/^deposits and other (credits|additions)$/i.test(s)) return "deposits";
+  if (/^withdrawals and other (debits|subtractions)$/i.test(s)) return "withdrawals";
+  if (/^atm and debit card subtractions$/i.test(s)) return "atm";
+  if (/^other subtractions$/i.test(s)) return "other";
   if (/^checks$/i.test(s)) return "checks";
   if (/^service fees$/i.test(s)) return "fees";
   if (/^daily (ledger|ending) balances$/i.test(s)) return "daily";
   return null;
+}
+
+/** Summary rows and "Total …" lines. A leading minus means the section is money out. */
+function summarySectionTotal(line: string): { section: Exclude<BoaSection, "summary" | "daily">; cents: Cents } | null {
+  const s = line.replace(/\s+/g, " ").trim();
+  if (BOA_DATE_START.test(s)) return null;
+  const amounts = findAmounts(s);
+  const last = amounts[amounts.length - 1];
+  if (!last || last.cents === 0) return null;
+  let section: Exclude<BoaSection, "summary" | "daily"> | null = null;
+  if (/deposits and other (credits|additions)/i.test(s)) section = "deposits";
+  else if (/withdrawals and other (debits|subtractions)/i.test(s)) section = "withdrawals";
+  else if (/atm and debit card subtractions/i.test(s)) section = "atm";
+  else if (/other subtractions/i.test(s)) section = "other";
+  else if (/\bchecks\b/i.test(s) && !/checkcard/i.test(s)) section = "checks";
+  else if (/service fees/i.test(s)) section = "fees";
+  if (!section) return null;
+  return { section, cents: Math.abs(last.cents) };
+}
+
+function isBoaPhoneOrAddress(line: string): boolean {
+  if (/1\.888\.|1-888-|BUSINESS\s*\(/i.test(line)) return true;
+  if (/\(\d\.\d{3}\.\d{3}\.\d{4}\)/.test(line)) return true;
+  if (/\bP\.?\s*O\.?\s+Box\b/i.test(line)) return true;
+  if (/,\s*[A-Z]{2}\s+\d{5}(?:-\d{4})?\b/.test(line) && !BOA_DATE_START.test(line)) return true;
+  return false;
 }
 
 function summaryBalance(line: string): { kind: "opening" | "closing"; cents: Cents } | null {
@@ -163,6 +211,9 @@ export function parseBoaCheckingStatement(fullText: string): PdfStatementParse {
   let openingCents: Cents | null = null;
   let closingCents: Cents | null = null;
   const candidates: TextCandidate[] = [];
+  const sectionOf: BoaSection[] = [];
+  const expected = new Map<Exclude<BoaSection, "summary" | "daily">, Cents>();
+  const entered = new Set<BoaSection>();
   let n = 0;
 
   const cleanDescription = (line: string, dateRaw: string, amounts: FoundAmount[]): string => {
@@ -180,6 +231,7 @@ export function parseBoaCheckingStatement(fullText: string): PdfStatementParse {
     const nextSection = boaSection(trimmed);
     if (nextSection) {
       section = nextSection;
+      entered.add(nextSection);
       continue;
     }
 
@@ -189,8 +241,10 @@ export function parseBoaCheckingStatement(fullText: string): PdfStatementParse {
       else closingCents = balance.cents;
       continue;
     }
-    if (isBoaSkipLine(trimmed)) continue;
-    if (section === "summary" || section === "daily" || section === null) continue;
+    const sectionTotal = summarySectionTotal(trimmed);
+    if (sectionTotal) expected.set(sectionTotal.section, sectionTotal.cents);
+    if (isBoaSkipLine(trimmed) || isBoaPhoneOrAddress(trimmed)) continue;
+    if (section === "summary" || section === "daily" || section === null || !BOA_TXN_SECTIONS.has(section)) continue;
 
     const dateMatch = BOA_DATE_START.exec(trimmed);
     if (!dateMatch) continue;
@@ -200,7 +254,7 @@ export function parseBoaCheckingStatement(fullText: string): PdfStatementParse {
     if (findAmounts(blob).length === 0) {
       while (guard < 2 && index < lines.length) {
         const next = lines[index].replace(/\s+/g, " ").trim();
-        if (!next || next.startsWith("--- page") || boaSection(next) || isBoaSkipLine(next) || BOA_DATE_START.test(next) || summaryBalance(next)) break;
+        if (!next || next.startsWith("--- page") || boaSection(next) || isBoaSkipLine(next) || isBoaPhoneOrAddress(next) || BOA_DATE_START.test(next) || summaryBalance(next)) break;
         blob = `${blob} ${next}`;
         index += 1;
         guard += 1;
@@ -235,6 +289,23 @@ export function parseBoaCheckingStatement(fullText: string): PdfStatementParse {
     };
     candidate.importKey = importFingerprint(candidate);
     candidates.push(candidate);
+    sectionOf.push(section);
+  }
+
+  const warnings: string[] = [];
+  const parsedSum = new Map<Exclude<BoaSection, "summary" | "daily">, Cents>();
+  candidates.forEach((row, i) => {
+    const key = sectionOf[i];
+    if (!key || key === "summary" || key === "daily") return;
+    parsedSum.set(key, (parsedSum.get(key) ?? 0) + Math.abs(row.amountCents ?? 0));
+  });
+  for (const [key, want] of expected) {
+    if (!entered.has(key) && !(parsedSum.get(key) ?? 0)) continue;
+    const got = parsedSum.get(key) ?? 0;
+    if (got === want) continue;
+    warnings.push(
+      `${BOA_SECTION_LABEL[key]} is off by ${formatCents(Math.abs(got - want))}. Parsed ${formatCents(got)}, summary ${formatCents(want)}.`,
+    );
   }
 
   const amountMode: AmountMode = { kind: "signed", convention: "debit-negative", uncertain: false, liability: false };
@@ -242,7 +313,7 @@ export function parseBoaCheckingStatement(fullText: string): PdfStatementParse {
     candidates,
     openingCents,
     closingCents,
-    warnings: [],
+    warnings,
     dateOrder: "mdy",
     dateOrderAmbiguous: false,
     amountMode,
