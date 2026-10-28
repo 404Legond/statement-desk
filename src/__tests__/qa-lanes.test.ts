@@ -299,6 +299,29 @@ describe("lane 3 dedupe", () => {
     expect(out.filter((c) => c.duplicateSource === "ledger")).toHaveLength(1);
   });
 
+  it("a repeat beyond the ledger count is checked and not labeled Duplicate", () => {
+    const coffee = { ...base, description: "COFFEE SHOP", amount: 4.5, amountCents: 450 };
+    const key = importFingerprint(coffee);
+    const out = markDuplicates(
+      [coffee, { ...coffee, key: "second" }],
+      [{ ...coffee, importKey: key }],
+    );
+    const extra = out.find((c) => c.keep);
+    expect(extra?.duplicate).toBe(false);
+    expect(extra?.note).toBe("likely repeat purchase");
+    expect(out.find((c) => !c.keep)?.duplicate).toBe(true);
+  });
+
+  it("a refund in the same file as its expense gets the sign-flipped note", () => {
+    const charge = { ...base, description: "AMAZON MKTP", amount: 19.99, amountCents: 1999, type: "expenditure" as const };
+    const refund = { ...charge, key: "refund", type: "income" as const };
+    const out = markDuplicates([charge, refund], []);
+    const income = out.find((c) => c.type === "income");
+    expect(income?.keep).toBe(true);
+    expect(income?.note).toBe("possible sign-flipped duplicate");
+    expect(income?.duplicate).toBe(false);
+  });
+
   it("m5 counts a saved row once when it already has an import key", () => {
     const coffee = { ...base, description: "COFFEE SHOP", amount: 4.5, amountCents: 450 };
     const key = importFingerprint(coffee);
