@@ -33,6 +33,11 @@ const FIELD_LABEL: Record<RuleMatchField, string> = {
   merchant: "Merchant",
 };
 
+function taxLineTitle(id: string | undefined): string {
+  const line = TAX_LINES.find((item) => item.id === id);
+  return line ? `${line.form} ${line.line} — ${line.label}` : "Tax line";
+}
+
 type Props = { onSaved?: (iso: string) => void; onDataChange?: () => void };
 
 /** Live categories + suggest-only rules. Never overwrites a set category. */
@@ -193,7 +198,7 @@ export function CategoriesPanel({ onSaved, onDataChange }: Props) {
     : [];
 
   return (
-    <div className={s.page}>
+    <div className={`${s.page} ${styles.layout}`}>
       <header className={s.header}>
         <p className={s.muted}>
           {ready
@@ -221,8 +226,8 @@ export function CategoriesPanel({ onSaved, onDataChange }: Props) {
         </div>
       )}
 
-      <div className={s.main}>
-        <section className={`${s.card} ${s.grow}`} aria-label="Rules">
+      <div className={`${s.main} ${styles.section}`}>
+        <section className={`${s.card} ${styles.rulesCard}`} aria-label="Rules">
           <h3>Rules · first match wins</h3>
           {!ready ? (
             <p className={s.muted}>Loading…</p>
@@ -409,9 +414,17 @@ export function CategoriesPanel({ onSaved, onDataChange }: Props) {
         </section>
       </div>
 
-      <aside className={s.side}>
+      <aside className={`${s.side} ${styles.section}`}>
         <section className={s.card} aria-label="Categories">
           <h3>Categories ({cats.length})</h3>
+          <div className={styles.catHead} aria-hidden>
+            <span>Name</span>
+            <span>Kind</span>
+            <span>Tax line</span>
+            <span>Default</span>
+            <span />
+            <span />
+          </div>
           <ul className={styles.catList}>
             {cats.map((c) => (
               <li key={c.id} className={styles.catRow}>
@@ -432,6 +445,7 @@ export function CategoriesPanel({ onSaved, onDataChange }: Props) {
                   <button
                     type="button"
                     className={`${styles.link} ${styles.name}`}
+                    title={c.name}
                     onClick={() => setEditing({ id: c.id, name: c.name })}
                   >
                     {c.name}
@@ -453,6 +467,7 @@ export function CategoriesPanel({ onSaved, onDataChange }: Props) {
                   className={styles.select}
                   value={c.taxLine ?? ""}
                   aria-label={`Tax line for ${c.name}`}
+                  title={taxLineTitle(c.taxLine)}
                   onChange={(e) => commitCats(setCategoryTax(cats, c.id, { taxLine: e.target.value || undefined }))}
                 >
                   <option value="">Tax line…</option>

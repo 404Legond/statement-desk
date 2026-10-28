@@ -13,7 +13,7 @@ import {
   upsertTransactions,
   type StoredStatement,
 } from "../storage/db";
-import type { Transaction } from "../types";
+import type { Category, Transaction } from "../types";
 import { isValidDate, parseAmount } from "../spreadsheet/engine";
 import styles from "./ImportPanel.module.css";
 import { conventionLabel, parseBankCsv, type AmountMode } from "./csv";
@@ -38,6 +38,41 @@ const PIPELINE = [
 ] as const;
 
 const ACCEPT = ".pdf,.csv,text/csv,image/png,image/jpeg,image/jpg,application/pdf";
+
+type ReviewKind = "income" | "spend" | "transfer" | "refund";
+
+function reviewKind(row: TextCandidate): ReviewKind {
+  if (row.transfer || row.categoryId === "transfers") return "transfer";
+  if (row.categoryId === "refund") return "refund";
+  return row.type === "income" ? "income" : "spend";
+}
+
+function applyReviewKind(row: TextCandidate, kind: ReviewKind): TextCandidate {
+  switch (kind) {
+    case "income":
+      return {
+        ...row,
+        type: "income",
+        transfer: false,
+        categoryId: row.categoryId === "transfers" || row.categoryId === "refund" ? undefined : row.categoryId,
+      };
+    case "spend":
+      return {
+        ...row,
+        type: "expenditure",
+        transfer: false,
+        categoryId: row.categoryId === "transfers" || row.categoryId === "refund" ? undefined : row.categoryId,
+      };
+    case "transfer":
+      return { ...row, type: "expenditure", transfer: true, categoryId: "transfers" };
+    case "refund":
+      return { ...row, type: "income", transfer: false, categoryId: "refund" };
+    default: {
+      const exhaustive: never = kind;
+      return exhaustive;
+    }
+  }
+}
 
 type Props = { onCommitted?: () => void };
 
@@ -109,6 +144,7 @@ export function ImportPanel({ onCommitted }: Props = {}) {
   const [warnings, setWarnings] = useState<string[]>([]);
   const [accountKind, setAccountKind] = useState<AccountKind>("asset");
   const [knownAccounts, setKnownAccounts] = useState<string[]>([]);
+  const [reviewCats, setReviewCats] = useState<Category[]>([]);
   /** Apply an edit to one row and re-run its duplicate check, so an edit can't hide (or create) a dup. */
   const stampAccount = (rows: TextCandidate[]): TextCandidate[] => {
     const account = accountName.trim();
@@ -123,6 +159,7 @@ export function ImportPanel({ onCommitted }: Props = {}) {
 
   useEffect(() => {
     void getKeepOriginals().then(setKeep).catch(() => {});
+    void loadCategories().then(setReviewCats).catch(() => {});
   }, []);
   const [extractMeta, setExtractMeta] = useState<string | null>(null);
   const [confirmedCount, setConfirmedCount] = useState(0);
@@ -374,7 +411,7 @@ export function ImportPanel({ onCommitted }: Props = {}) {
           amount: centsToNumber(cents),
           amountCents: cents,
           type: c.type,
-          category: c.transfer ? "transfers" : "",
+          category: c.categoryId || (c.transfer ? "transfers" : ""),
           account: account || undefined,
           importKey: c.importKey,
           needsReview: true,
@@ -712,6 +749,7 @@ export function ImportPanel({ onCommitted }: Props = {}) {
               <span>Date</span>
               <span>Description</span>
               <span>Type</span>
+              <span>Category</span>
               <span className={styles.r}>Amount</span>
               <span>Flag</span>
             </div>
@@ -759,16 +797,39 @@ export function ImportPanel({ onCommitted }: Props = {}) {
                     editRow(r.key, (x) => ({ ...x, description: v }));
                   }}
                 />
-                <button
-                  type="button"
-                  className={styles.typeBtn}
+                <select
+                  className={styles.typeSelect}
                   disabled={processState === "confirmed"}
-                  onClick={() =>
-                    editRow(r.key, (x) => ({ ...x, type: x.type === "income" ? "expenditure" : "income" }))
-                  }
+                  aria-label={`Type for ${r.description}`}
+                  value={reviewKind(r)}
+                  onChange={(e) => editRow(r.key, (x) => applyReviewKind(x, e.target.value as ReviewKind))}
                 >
-                  {r.type === "income" ? "Income" : "Spend"}
-                </button>
+                  <option value="income">Income</option>
+                  <option value="spend">Spend</option>
+                  <option value="transfer">Transfer</option>
+                  <option value="refund">Refund</option>
+                </select>
+                <select
+                  className={styles.typeSelect}
+                  disabled={processState === "confirmed"}
+                  aria-label={`Category for ${r.description}`}
+                  value={r.categoryId ?? ""}
+                  onChange={(e) => {
+                    const categoryId = e.target.value;
+                    const cat = reviewCats.find((item) => item.id === categoryId);
+                    editRow(r.key, (x) => ({
+                      ...x,
+                      categoryId: categoryId || undefined,
+                      transfer: cat?.id === "transfers" || cat?.taxLine === "transfer",
+                      type: cat?.kind === "income" ? "income" : cat?.kind === "expenditure" ? "expenditure" : x.type,
+                    }));
+                  }}
+                >
+                  <option value="">Category…</option>
+                  {reviewCats.map((cat) => (
+                    <option key={cat.id} value={cat.id}>{cat.name}</option>
+                  ))}
+                </select>
                 <input
                   key={`${r.key}-${r.amount}`}
                   className={`${styles.descInput} ${styles.r}`}

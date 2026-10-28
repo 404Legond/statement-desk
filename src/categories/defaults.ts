@@ -1,8 +1,21 @@
 import type { Category, Rule } from "../types";
 
 /**
- * Names only. Nothing here is a business deduction until the user marks a row
- * business or personal and, for business, chooses a tax line.
+ * Schedule C expense lines. Insurance and licenses is mapped to line 15
+ * (insurance). Licenses themselves belong on line 23 (taxes and licenses).
+ */
+export const BUSINESS_EXPENSE_CATEGORIES: Category[] = [
+  { id: "biz-advertising", name: "Advertising", kind: "expenditure", taxLine: "schc-8", defaultTreatment: "business", deductible: true },
+  { id: "biz-vehicle", name: "Vehicle / business mileage", kind: "expenditure", taxLine: "schc-9", defaultTreatment: "business", deductible: true },
+  { id: "biz-insurance", name: "Insurance and licenses", kind: "expenditure", taxLine: "schc-15", defaultTreatment: "business", deductible: true },
+  { id: "biz-supplies", name: "Supplies and materials", kind: "expenditure", taxLine: "schc-22", defaultTreatment: "business", deductible: true },
+  { id: "biz-phone", name: "Phone and internet (business portion)", kind: "expenditure", taxLine: "schc-25", defaultTreatment: "business", deductible: true },
+  { id: "biz-other", name: "Other business expenses", kind: "expenditure", taxLine: "schc-27a", defaultTreatment: "business", deductible: true },
+];
+
+/**
+ * Everyday categories stay unspecified until a row is marked.
+ * The Schedule C categories above default to business and keep their tax line.
  * Transfers stay on the transfer line so card payments are not income.
  */
 export const DEFAULT_CATEGORIES: Category[] = [
@@ -19,6 +32,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
   { id: "entertainment", name: "Entertainment", kind: "expenditure" },
   { id: "fees", name: "Fees", kind: "expenditure" },
   { id: "transfers", name: "Transfers", kind: "either", taxLine: "transfer" },
+  ...BUSINESS_EXPENSE_CATEGORIES,
 ];
 
 /** Optional starter rule templates. Never auto-inserted — the user adds each with one click. */

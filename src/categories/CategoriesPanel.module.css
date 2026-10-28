@@ -54,9 +54,62 @@ button:disabled { opacity: 0.45; cursor: default; }
 .tester { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-top: 8px; border-top: 1px solid var(--sd-border); }
 .hit { font-size: 12px; color: var(--sd-ink-muted); }
 .hit strong { color: var(--sd-ink); font-weight: 600; }
-.catList { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; max-height: 220px; overflow: auto; }
-.catRow { display: flex; align-items: center; gap: 8px; font-size: 13px; }
-.catRow .name { flex: 1; min-width: 0; font-weight: 500; }
+.layout {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: max-content;
+  grid-auto-rows: max-content;
+  align-content: start;
+  align-items: start;
+}
+/* Local classes only. A selector aimed at the shared panel .main or .grow hash never matches. */
+.layout .section {
+  min-height: max-content;
+  height: auto;
+  overflow: visible;
+}
+.layout .rulesCard {
+  flex: none;
+  height: auto;
+  min-height: 0;
+}
+.catList {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 640px;
+  overflow: auto;
+}
+.catHead, .catRow {
+  display: grid;
+  grid-template-columns: minmax(188px, 1.15fr) 104px minmax(352px, 2.4fr) 112px 28px 72px;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+}
+.catHead {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--sd-ink-muted);
+  padding: 0 2px;
+}
+.catRow { font-size: 13px; min-height: 36px; }
+.catRow .name {
+  display: block;
+  min-width: 0;
+  font-weight: 500;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: break-word;
+  line-height: 1.35;
+}
+.catRow .danger { white-space: nowrap; }
+.catRow .select { width: 100%; min-width: 0; }
 .kind { font-size: 11px; color: var(--sd-ink-muted); text-transform: uppercase; letter-spacing: 0.04em; }
 
 .disabledRow { opacity: 0.55; }

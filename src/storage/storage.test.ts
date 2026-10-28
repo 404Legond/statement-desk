@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import * as db from "./db";
 import { createAutosave } from "./autosave";
 import { encryptBackup, decryptBackup } from "./backup";
+import { BUSINESS_EXPENSE_CATEGORIES } from "../categories/defaults";
 import type { Transaction } from "../types";
 
 const t = (id: string): Transaction => ({ id, date: "2026-01-02", description: "Coffee", amount: 4.5,
@@ -34,6 +35,23 @@ describe("storage", () => {
     await d.put("statements", { id: "s", name: "x.pdf", mimeType: "application/pdf", size: 1, retained: true, blob: new Blob(["x"]), createdAt: "" });
     await db.setKeepOriginals(false);
     expect((await d.get("statements", "s"))?.blob).toBeUndefined();
+  });
+
+  it("adds Schedule C categories without duplicating or deleting existing ones", async () => {
+    await db.ensureSeeded();
+    const database = await db.getDb();
+    await database.put("categories", { id: "custom-shop", name: "My shop", kind: "expenditure" });
+    for (const cat of BUSINESS_EXPENSE_CATEGORIES) await database.delete("categories", cat.id);
+    expect((await db.listCategories()).some((cat) => cat.name === "Advertising")).toBe(false);
+    expect((await db.listCategories()).some((cat) => cat.name === "My shop")).toBe(true);
+    expect(await db.ensureBusinessExpenseCategories()).toBe(BUSINESS_EXPENSE_CATEGORIES.length);
+    expect(await db.ensureBusinessExpenseCategories()).toBe(0);
+    const names = (await db.listCategories()).map((cat) => cat.name);
+    expect(names.filter((name) => name === "Advertising")).toEqual(["Advertising"]);
+    expect(names.filter((name) => name === "My shop")).toEqual(["My shop"]);
+    expect(names).toContain("Paycheck");
+    const phone = (await db.listCategories()).find((cat) => cat.name === "Phone and internet (business portion)");
+    expect(phone).toMatchObject({ kind: "expenditure", taxLine: "schc-25", defaultTreatment: "business", deductible: true });
   });
 
   it("erase all clears rows and settings, keeps default categories", async () => {
