@@ -30,6 +30,10 @@ export function StorageSection() {
   const fileRef = useRef<HTMLInputElement>(null);
   const [audit, setAudit] = useState<AuditEntry[]>([]);
   const [eraseArmed, setEraseArmed] = useState(false);
+  const [syncUrl, setSyncUrl] = useState("");
+  const [syncCode, setSyncCode] = useState("");
+  const [syncState, setSyncState] = useState<"off" | "hosting" | "connected">("off");
+  const syncSocket = useRef<WebSocket | null>(null);
 
   useEffect(() => {
     void listAudit().then((rows) => setAudit(rows.slice(0, 12))).catch(() => {});
@@ -92,6 +96,34 @@ export function StorageSection() {
     } catch (e) {
       setStatus({ tone: "error", text: `Restore failed: ${(e as Error).message}. Your current data was not changed.` });
     }
+  }
+
+  async function connectSync(url: string, hosting = false) {
+    const clean = url.trim();
+    if (!/^ws:\/\/[^/]+\/.+/.test(clean)) { setStatus({ tone: "error", text: "Enter the pairing code exactly as shown on the other computer." }); return; }
+    syncSocket.current?.close();
+    const socket = new WebSocket(clean);
+    syncSocket.current = socket;
+    socket.onopen = () => {
+      setSyncState("connected");
+      setStatus({ tone: "ok", text: hosting ? "Waiting for the other computer to connect…" : "Connected. Syncing encrypted data on this Wi‑Fi network." });
+      void exportBackupData().then((data) => encryptBackup({ ...data, profile: loadProfile() }, clean.split("/").pop()!).then((payload) => socket.send(JSON.stringify({ type: "snapshot", payload }))));
+    };
+    socket.onmessage = (event) => {
+      try {
+        const msg = JSON.parse(event.data);
+        if (msg.type !== "snapshot") return;
+        void decryptBackup<BackupData>(msg.payload, clean.split("/").pop()!).then(async (data) => { await importBackupData(data); if (data.profile) saveProfile(data.profile); window.location.reload(); });
+      } catch { setStatus({ tone: "error", text: "A sync message could not be read. The local data was not changed." }); }
+    };
+    socket.onerror = () => setStatus({ tone: "error", text: "Could not connect. Make sure both computers are on the same Wi‑Fi and the pairing code is current." });
+  }
+
+  async function hostSync() {
+    if (!window.statementDeskSync) { setStatus({ tone: "error", text: "LAN sync is available in the desktop app, not the browser preview." }); return; }
+    const result = await window.statementDeskSync.start();
+    setSyncUrl(result.url); setSyncCode(result.url); setSyncState("hosting");
+    await connectSync(result.url, true);
   }
 
   function cancelRestore() {
@@ -178,6 +210,21 @@ export function StorageSection() {
             </div>
           </div>
         )}
+      </div>
+
+      <div className={styles.subBlock} id="sd-sync">
+        <span className={styles.label}>Connect another computer</span>
+        <p className={styles.fieldHint}>No account or cloud service. Both computers must be on the same Wi‑Fi. The pairing code contains a temporary local address and secret.</p>
+        <div className={styles.actions}>
+          <button type="button" className={styles.primary} onClick={() => void hostSync()} disabled={syncState !== "off"}>Create pairing code</button>
+          {syncState !== "off" && <button type="button" className={styles.secondary} onClick={() => { syncSocket.current?.close(); void window.statementDeskSync?.stop(); setSyncState("off"); setSyncUrl(""); }}>Disconnect</button>}
+        </div>
+        {syncCode && <label className={styles.field}><span className={styles.label}>Pairing code</span><input readOnly value={syncCode} onFocus={(e) => e.currentTarget.select()} /></label>}
+        <div className={styles.actions}>
+          <label className={`${styles.field} ${styles.grow}`}><span className={styles.label}>Join with a code</span><input value={syncUrl} onChange={(e) => setSyncUrl(e.target.value)} placeholder="ws://192.168.x.x:port/secret" /></label>
+          <button type="button" className={styles.secondary} onClick={() => void connectSync(syncUrl)}>Connect</button>
+        </div>
+        {syncState === "connected" && <p className={styles.fieldHint} role="status">Connected on this Wi‑Fi network. Data is encrypted before transfer.</p>}
       </div>
 
       <div className={styles.subBlock}>
