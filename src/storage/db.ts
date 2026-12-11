@@ -482,7 +482,18 @@ export type BackupData = {
   rules: Rule[];
   audit?: AuditEntry[];
   profile?: { displayName: string; workspaceName: string };
+  statements?: Array<Omit<StoredStatement, "blob"> & { blobBase64?: string }>;
 };
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(binary);
+}
+
+function base64ToBytes(value: string): Uint8Array {
+  return Uint8Array.from(atob(value), (ch) => ch.charCodeAt(0));
+}
 
 function isBackup(data: BackupData): boolean {
   return data?.format === BACKUP_FORMAT
@@ -492,11 +503,16 @@ function isBackup(data: BackupData): boolean {
     && Array.isArray(data.rules);
 }
 
-/** Plain JSON snapshot of the user's data (no statement blobs). Wrap with encryptBackup to protect it. */
+/** Plain JSON snapshot of the user's data, including retained original statements. */
 export async function exportBackupData(): Promise<BackupData> {
   const db = await getDb();
-  const [transactions, categories, rules, audit] = await Promise.all([
-    db.getAll("transactions"), db.getAll("categories"), db.getAll("rules"), db.getAll("audit")]);
+  const [transactions, categories, rules, audit, storedStatements] = await Promise.all([
+    db.getAll("transactions"), db.getAll("categories"), db.getAll("rules"), db.getAll("audit"), db.getAll("statements")]);
+  const statements = await Promise.all(storedStatements.map(async (statement) => ({
+    ...statement,
+    blob: undefined,
+    blobBase64: statement.blob ? bytesToBase64(new Uint8Array(await statement.blob.arrayBuffer())) : undefined,
+  })));
   return {
     format: BACKUP_FORMAT,
     v: 2,
@@ -505,6 +521,7 @@ export async function exportBackupData(): Promise<BackupData> {
     categories,
     rules,
     audit,
+    statements,
   };
 }
 
@@ -514,8 +531,7 @@ export async function importBackupData(data: BackupData): Promise<string> {
   if (problems.length) throw new Error(problems.slice(0, 8).join("; "));
   const normalized = data.transactions.map((row) => normalizeTransaction({ ...row, date: calendarDate(row.date) }));
   const db = await getDb();
-  const referenced = new Set(normalized.map((row) => row.sourceStatementId).filter((id): id is string => Boolean(id)));
-  const statements = await db.getAll("statements");
+  const existingStatements = await db.getAll("statements");
   const tx = db.transaction(["transactions", "categories", "rules", "statements"], "readwrite");
   try {
     await tx.objectStore("transactions").clear();
@@ -524,8 +540,20 @@ export async function importBackupData(data: BackupData): Promise<string> {
     for (const row of normalized) await tx.objectStore("transactions").put(row);
     for (const row of data.categories) await tx.objectStore("categories").put(row);
     for (const row of data.rules) await tx.objectStore("rules").put(row);
-    for (const statement of statements) {
-      if (!referenced.has(statement.id)) await tx.objectStore("statements").delete(statement.id);
+    if (data.statements) {
+      await tx.objectStore("statements").clear();
+      for (const statement of data.statements) {
+        const { blobBase64, ...meta } = statement;
+        await tx.objectStore("statements").put({
+          ...meta,
+          blob: blobBase64 ? new Blob([base64ToBytes(blobBase64).buffer as ArrayBuffer], { type: meta.mimeType }) : undefined,
+        });
+      }
+    } else {
+      const referenced = new Set(normalized.map((row) => row.sourceStatementId).filter((id): id is string => Boolean(id)));
+      for (const statement of existingStatements) {
+        if (!referenced.has(statement.id)) await tx.objectStore("statements").delete(statement.id);
+      }
     }
     await tx.done;
   } catch (error) {
