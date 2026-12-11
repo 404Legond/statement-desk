@@ -3,6 +3,7 @@ import { decryptBackup, encryptBackup } from "../storage/backup";
 import { eraseAllData, exportBackupData, importBackupData, listAudit, type BackupData } from "../storage/db";
 import type { AuditEntry } from "../types";
 import styles from "./ProfileSheet.module.css";
+import { loadProfile, saveProfile } from "./profile";
 
 const LAST_BACKUP_KEY = "sd-last-backup-at";
 type Status = { tone: "ok" | "error" | "busy"; text: string } | null;
@@ -41,7 +42,8 @@ export function StorageSection() {
     setStatus({ tone: "busy", text: "Preparing backup…" });
     try {
       const data = await exportBackupData();
-      const text = encrypt ? await encryptBackup(data, pass) : JSON.stringify(data, null, 2);
+      const shareData = { ...data, profile: loadProfile() };
+      const text = encrypt ? await encryptBackup(shareData, pass) : JSON.stringify(shareData, null, 2);
       download(text, `statement-desk-${encrypt ? "encrypted-" : ""}backup-${stamp()}.json`);
       const now = new Date().toISOString();
       localStorage.setItem(LAST_BACKUP_KEY, now);
@@ -84,6 +86,7 @@ export function StorageSection() {
     setStatus({ tone: "busy", text: "Restoring…" });
     try {
       await importBackupData(preview);
+      if (preview.profile) saveProfile(preview.profile);
       setStatus({ tone: "ok", text: "Restored. Reloading…" });
       setTimeout(() => window.location.reload(), 600);
     } catch (e) {
@@ -99,9 +102,9 @@ export function StorageSection() {
   return (
     <section className={styles.section} aria-labelledby="sd-settings-storage">
       <div className={styles.sectionHead}>
-        <h3 id="sd-settings-storage" className={styles.sectionTitle}>Backup &amp; restore</h3>
+          <h3 id="sd-settings-storage" className={styles.sectionTitle}>Move data to another computer</h3>
         <p className={styles.helper}>
-          Changes save automatically to this browser. Browsers can clear site data, so keep a backup file somewhere safe.
+          Export one file here, send it to the other computer, then choose Import shared data. Your ledger, categories, rules, tax labels, edit history, and profile move together.
         </p>
       </div>
 
@@ -137,18 +140,18 @@ export function StorageSection() {
         {!encrypt && <p className={styles.fieldHint}>Plain JSON is readable by anyone who has the file.</p>}
         <div className={styles.actions}>
           <button type="button" className={styles.primary} disabled={!canBackup} onClick={doBackup}>
-            Download {encrypt ? "encrypted " : ""}backup
+            Export share file
           </button>
           {mismatch && <span className={styles.errText}>Passphrases don't match</span>}
         </div>
       </div>
 
       <div className={styles.subBlock} id="sd-restore">
-        <span className={styles.label}>Restore from file</span>
-        <p className={styles.fieldHint}>Restoring replaces all current transactions, categories and rules. Back up first if unsure.</p>
+        <span className={styles.label}>Import shared data</span>
+        <p className={styles.fieldHint}>On the other computer, choose the file you exported above. Import replaces its current ledger after you review the summary.</p>
         {!restore && (
           <div className={styles.actions}>
-            <button type="button" className={styles.secondary} onClick={() => fileRef.current?.click()}>Choose backup file…</button>
+            <button type="button" className={styles.secondary} onClick={() => fileRef.current?.click()}>Choose share file…</button>
           </div>
         )}
         <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={(e) => void pickFile(e.target.files?.[0])} />

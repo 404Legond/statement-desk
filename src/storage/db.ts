@@ -481,6 +481,7 @@ export type BackupData = {
   categories: Category[];
   rules: Rule[];
   audit?: AuditEntry[];
+  profile?: { displayName: string; workspaceName: string };
 };
 
 function isBackup(data: BackupData): boolean {
