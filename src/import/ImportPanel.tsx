@@ -25,6 +25,7 @@ import {
   type TextCandidate,
 } from "./extractPdfText";
 import { checkBalances } from "./reconcile";
+import { parseOfx } from "./ofx";
 
 const GUIDE = ["Select", "Extract", "Review", "Confirm"] as const;
 
@@ -37,7 +38,7 @@ const PIPELINE = [
   "Ready for review",
 ] as const;
 
-const ACCEPT = ".pdf,.csv,text/csv,image/png,image/jpeg,image/jpg,application/pdf";
+const ACCEPT = ".pdf,.csv,.ofx,.qfx,text/csv,application/x-ofx,image/png,image/jpeg,image/jpg,application/pdf";
 
 type Props = { onCommitted?: () => void };
 
@@ -57,6 +58,7 @@ function mimeLabel(file: File): string {
   if (t.includes("jpeg") || t.includes("jpg") || name.endsWith(".jpg") || name.endsWith(".jpeg"))
     return "JPG";
   if (t.includes("csv") || name.endsWith(".csv")) return "CSV";
+  if (t.includes("ofx") || name.endsWith(".ofx") || name.endsWith(".qfx")) return "OFX/QFX";
   return file.type || "File";
 }
 
@@ -73,12 +75,19 @@ function isAllowed(file: File): boolean {
     name.endsWith(".jpg") ||
     name.endsWith(".jpeg") ||
     t.includes("csv") ||
-    name.endsWith(".csv")
+    name.endsWith(".csv") ||
+    name.endsWith(".ofx") ||
+    name.endsWith(".qfx") ||
+    t.includes("ofx")
   );
 }
 
 function isCsvFile(file: File): boolean {
   return file.type.toLowerCase().includes("csv") || file.name.toLowerCase().endsWith(".csv");
+}
+
+function isOfxFile(file: File): boolean {
+  return /\.(ofx|qfx)$/i.test(file.name) || file.type.toLowerCase().includes("ofx");
 }
 
 function isPdfFile(file: File): boolean {
@@ -283,6 +292,20 @@ export function ImportPanel({ onCommitted }: Props = {}) {
       existingRef.current = existing;
       tombstonesRef.current = await listDeletedImportKeys();
       setKnownAccounts([...new Set(existing.map((row) => row.account).filter((name): name is string => Boolean(name)))].sort());
+      if (isOfxFile(file)) {
+        const parsed = parseOfx(await file.text());
+        const marked = annotateDuplicates(stampAccount(parsed.candidates), existing, tombstonesRef.current);
+        setCandidates(marked);
+        setWarnings(parsed.warnings);
+        setAmountMode(null);
+        setOpeningCents(null);
+        setClosingCents(null);
+        setExtractMeta(`${marked.length} transaction${marked.length === 1 ? "" : "s"} from OFX/QFX`);
+        setActiveStep(5);
+        setProcessState(marked.length ? "idle" : "error");
+        setStatusMsg(marked.length ? `Preview ${marked.length} row${marked.length === 1 ? "" : "s"} from this OFX/QFX file.` : "No transactions were found in that OFX/QFX file.");
+        return;
+      }
       if (isCsvFile(file)) {
         const text = await file.text();
         const parsed = parseBankCsv(text, { dateOrder: dateOrderRef.current });
@@ -541,7 +564,7 @@ export function ImportPanel({ onCommitted }: Props = {}) {
                   <span>PDF</span>
                   <span>JPG</span>
                   <span>PNG</span>
-                  <span>CSV / PDF</span>
+                  <span>OFX / QFX</span>
                 </div>
               </div>
               <button
